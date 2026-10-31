@@ -1,0 +1,16 @@
+# PLAN-107 / auto-os-config / auto-os-config-root / section 4
+
+来源 SHA256：`2120fe0b62ccecf3cf344a0b1e98124cdf0c50513fbb4cd0b2f6395726e21097`；本页 10 条。审阅对象为来源归属、时间类型与去向；旧运行数字不代表本批已执行。
+
+| 来源位置/旧ID | 旧标题 | 原状态 | 去向类型 | 字段保全 | 当前/历史来源 | 核对结论 |
+|---|---|---|---|---|---|---|
+| 4/0:reviews/P011-6 | os-config-daemon Auto 版——外部 back 形态改造 — 验收标准 | Published | historical-plan-linked | [完整原记录](auto-os-config-root-2120fe0b62ccecf3cf344a0b1e98124cdf0c50513fbb4cd0b2f6395726e21097/4-0.md) | [归档 Plan](../../../plans/archive/011-daemon-auto-back.md) | 关联唯一归档计划；旧实现细节和测试数字仅作历史，本次不重跑或重新批准。 |
+| 4/1:reviews/P011-7 | os-config-daemon Auto 版——外部 back 形态改造 — 复审记录 | Published | historical-plan-linked | [完整原记录](auto-os-config-root-2120fe0b62ccecf3cf344a0b1e98124cdf0c50513fbb4cd0b2f6395726e21097/4-1.md) | [归档 Plan](../../../plans/archive/011-daemon-auto-back.md) | 关联唯一归档计划；旧实现细节和测试数字仅作历史，本次不重跑或重新批准。 |
+| 4/2:reviews/P013-6 | 虚拟桌面加载 AutoTerm 复刻应用 — 复审记录 | published | historical-plan-linked | [完整原记录](auto-os-config-root-2120fe0b62ccecf3cf344a0b1e98124cdf0c50513fbb4cd0b2f6395726e21097/4-2.md) | [归档 Plan](../../../plans/archive/013-autoterm-desktop-app.md) | 关联唯一归档计划；旧实现细节和测试数字仅作历史，本次不重跑或重新批准。 |
+| 4/3:reviews/P012-2 | nav-item-sidebar — 验收标准 | published | historical-plan-linked | [完整原记录](auto-os-config-root-2120fe0b62ccecf3cf344a0b1e98124cdf0c50513fbb4cd0b2f6395726e21097/4-3.md) | [归档 Plan](../../../plans/archive/012-nav-item-sidebar.md) | 关联唯一归档计划；旧实现细节和测试数字仅作历史，本次不重跑或重新批准。 |
+| 4/4:reviews/P012-3 | nav-item-sidebar — 复审记录 | published | historical-plan-linked | [完整原记录](auto-os-config-root-2120fe0b62ccecf3cf344a0b1e98124cdf0c50513fbb4cd0b2f6395726e21097/4-4.md) | [归档 Plan](../../../plans/archive/012-nav-item-sidebar.md) | 关联唯一归档计划；旧实现细节和测试数字仅作历史，本次不重跑或重新批准。 |
+| 4/5:reviews/P007-5 | frontend-vm-desktop — 复审记录 | published | historical-plan-linked | [完整原记录](auto-os-config-root-2120fe0b62ccecf3cf344a0b1e98124cdf0c50513fbb4cd0b2f6395726e21097/4-5.md) | [归档 Plan](../../../plans/archive/007-frontend-vm-desktop.md) | 关联唯一归档计划；旧实现细节和测试数字仅作历史，本次不重跑或重新批准。 |
+| 4/6:reviews/P008-5 | view-unification — 复审记录 | published | historical-plan-linked | [完整原记录](auto-os-config-root-2120fe0b62ccecf3cf344a0b1e98124cdf0c50513fbb4cd0b2f6395726e21097/4-6.md) | [归档 Plan](../../../plans/archive/008-view-unification.md) | 关联唯一归档计划；旧实现细节和测试数字仅作历史，本次不重跑或重新批准。 |
+| 4/7:reviews/P009-5 | view-unification-two-stage — 复审记录 | published | historical-plan-linked | [完整原记录](auto-os-config-root-2120fe0b62ccecf3cf344a0b1e98124cdf0c50513fbb4cd0b2f6395726e21097/4-7.md) | [归档 Plan](../../../plans/archive/009-view-unification-two-stage.md) | 关联唯一归档计划；旧实现细节和测试数字仅作历史，本次不重跑或重新批准。 |
+| 4/8:reviews/P010-6 | VM 轨一致性——Auto/VM 版对齐 Auto/Vue 版 — 验收标准（G1-G6 终态） | published | historical-plan-linked | [完整原记录](auto-os-config-root-2120fe0b62ccecf3cf344a0b1e98124cdf0c50513fbb4cd0b2f6395726e21097/4-8.md) | [归档 Plan](../../../plans/archive/010-vm-track-parity.md) | 关联唯一归档计划；旧实现细节和测试数字仅作历史，本次不重跑或重新批准。 |
+| 4/9:reviews/P010-7 | VM 轨一致性——Auto/VM 版对齐 Auto/Vue 版 — 复审记录（2026-08-28 退回 → 2026-09-07 通过） | published | historical-plan-linked | [完整原记录](auto-os-config-root-2120fe0b62ccecf3cf344a0b1e98124cdf0c50513fbb4cd0b2f6395726e21097/4-9.md) | [归档 Plan](../../../plans/archive/010-vm-track-parity.md) | 关联唯一归档计划；旧实现细节和测试数字仅作历史，本次不重跑或重新批准。 |
