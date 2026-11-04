@@ -14,7 +14,13 @@ mkdir -p gen
 # files keep getting re-deployed (bit us with ProbeB.vue after Phase 5).
 rm -rf gen/front/vue/src/components gen/front/vue/src/stores
 "$AUTO" build -d . --gen-only 2>&1 | tee gen/build.log
-if grep -q "Warning: Failed to compile" gen/build.log; then
+# PLAN-057 T-03：主题包数据文件豁免——`dep themes`（vendor/themes 固定快照）
+# 的 themes.at 只有 pub theme 数据（无 widget/store 声明），dep 文件逐个编译
+# 时对它发 "Failed to compile … No widget or store declarations" 警告；包
+# 消费走 manifest 准入（theme inputs receipt digest 实证），该警告为良性。
+# 豁免仅此一行形态，其余 "Failed to compile" 仍然中止 deploy（门不变量：
+# 真编译警告不放行）。
+if grep "Warning: Failed to compile" gen/build.log | grep -qv "deps.themes.themes.at: No widget or store declarations found"; then
   echo "!!! BUILD HAD COMPILE WARNINGS — aborting deploy" >&2
   exit 1
 fi

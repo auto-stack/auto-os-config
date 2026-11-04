@@ -36,6 +36,11 @@ use autoterm_page: AutoTermPage
 use autoterm_store: AutoTerm
 use back.api: system_info, fetchModulesRaw, modulesCount, moduleAt
 
+// auto-os/PLAN-057 T-03：官方主题包主题名导入（031 合同消费面——pac `dep
+// themes` 声明使包可解析，本 use 把包内 pub 主题收进收集链；无此行 themes
+// 树不注册，design.theme/follow 宿主候选都会在 C-11 未注册拒绝）。
+use themes.themes: Auto
+
 widget App {
     msg Msg { Init, SelectModule(str), Tick }
 
@@ -73,6 +78,19 @@ widget App {
         // （Desktop 升侧栏首项，用户裁定——Tick 重选方案有 ?str 比较/回弹
         // 两坑，退役）。
         var sys_loaded bool = false
+    }
+
+    // auto-os/PLAN-057 T-03：主题设计默认（独立默认腿）。theme="Auto" 经 pac
+    // `dep themes`（vendor/themes 固定快照）注册的官方树解析；mode 由既有
+    // Theme store 的 dark_mode 派生（theme_store 根状态平铺：vm renderer
+    // plan010 T15/T16 每帧读根状态 dark_mode——默认 true=暗色，与既有
+    // mode="dark" 启动默认等价；autoos-ui.json 偏好持久化链原样保留）。
+    // 桌面内宿主策略完整快照（family+mode）按 031 full-host 语义整体接管
+    // 本默认（follow——pac theme 键保持缺省），独立/无宿主环境回落本默认。
+    // 宿主策略编辑面（family/mode/rev 读回）见 desktop_page 主题包策略卡。
+    design {
+        theme: "Auto"
+        mode: if .dark_mode { "dark" } else { "light" }
     }
 
     view {

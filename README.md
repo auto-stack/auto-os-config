@@ -175,3 +175,28 @@ shape — **no frontend code at all**.
   matching the convention used across auto-ai / auto-musk. On Windows this is
   `C:\Users\<user>\.config\autoos\`.
 - **Skills are read-only** in v1 (they're Markdown prompts, not settings).
+
+## 主题（auto-os/PLAN-057 接入）
+
+本产品已接入 AutoUI **官方主题包**正式消费面（2026-11-04，PLAN-057 T-03）：
+
+- `auto/vendor/themes` 为 UI 管理渠道发布的固定版本快照（`themes` 0.2.0，
+  内容 digest `9fa07742dc68aa5377ae06cb2d966386002063f184c515b6c5dddf8a6bef838e`），
+  经 `auto/pac.at` `dep themes` 消费；快照不可二次编辑、非第二权威源。
+- 主合同（宿主策略/通知/持久化/拒绝语义）在 **auto-os/PLAN-057**
+  （`auto-os` 仓 `docs/plans/057-desktop-utilities-theme-adoption.md`
+  与其 canonical specs）：pac 无显式 `theme` 键 = **follow 宿主**（宿主策略
+  完整快照 > 本 `design` 默认 > legacy 回退）；`auto/src/front/app.at`
+  `design { theme: "Auto", mode: dark_mode 派生 }`（Theme store 根状态，
+  默认暗色语义不变，`use themes.themes: Auto` 注册收集链——C-11 合同）。
+- **053 policy 收敛（PLAN-057 T-03 专属）**：宿主是 policy 唯一真源。
+  Desktop 模块页新增「主题包策略」卡——family（未选/Auto/Solarized）×
+  mode（浅色/深色/跟随系统）经既有 `PUT /api/config/desktop` 链写
+  `theme_family`/`theme_mode` 两键（Plan 504 config-plugin-architecture
+  同一文件单源承诺），宿主 config 外写轮询差分臂送 053 唯一提交入口
+  （stage 校验→version/digest 回填→publish revision；拒绝具名保旧，
+  刷新读回呈现）。`theme_rev` 只读回显，外部写方不手改。既有 mode/accent
+  偏好（autoos-ui.json，Theme store loadMode/saveMode）保持为独立默认腿
+  与 legacy 字段，其他设置/字段零触碰。
+- 品牌 accent 五圆点（固定 hex 常量）为 App 命名空间豁免；模块配置、
+  daemon、集合编辑器等业务面不受换肤影响。

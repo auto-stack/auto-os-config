@@ -32,7 +32,8 @@ widget DesktopPage {
               PickPosition(str), PickEnabled(str), DraftPinned(str), SavePinned,
               PickNotes(str), PickAccent(str),
               DraftWallpapersDir(str), SaveWallpapersDir, RequestWallpaperPick,
-              PickTheme(str), PickTransparency(str) }
+              PickTheme(str), PickTransparency(str),
+              PickPolicyFamily(str), PickPolicyMode(str), RefreshPolicy }
 
     view {
         col (style: "flex-1 flex flex-col") {
@@ -332,6 +333,96 @@ widget DesktopPage {
                                 }
                             }
                         }
+                        // auto-os/PLAN-057 T-03：主题包策略卡（053 host policy
+                        // 收敛面）——family/mode 写经 PUT /api/config/desktop
+                        // （宿主 config 外写轮询 → 唯一提交入口 stage 校验/
+                        // 回填/发布；拒绝保旧由刷新读回呈现）。rev 只读回显。
+                        col (style: "flex flex-col gap-[10px] p-4 bg-card rounded-xl border border-border") {
+                            row (style: "flex flex-row items-center gap-[8px]") {
+                                text "主题包策略" { style: "text-sm font-medium text-foreground" }
+                                button "刷新" {
+                                    onclick: .RefreshPolicy
+                                    style: "h-7 px-2 text-xs text-muted-foreground hover:text-foreground rounded-md border border-border"
+                                }
+                                if .store.policy_rev_label != "" {
+                                    text .store.policy_rev_label { style: "text-xs text-muted-foreground" }
+                                }
+                            }
+                            row (style: "flex flex-row items-center gap-[8px]") {
+                                text "主题族" { style: "text-xs text-muted-foreground w-[52px] shrink-0" }
+                                row (style: "flex flex-row items-center rounded-lg bg-muted p-[3px] gap-[3px] w-fit") {
+                                    if .store.cfg_theme_family == "" {
+                                        button "未选" {
+                                            style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                        }
+                                    } else {
+                                        button "未选" {
+                                            onclick: .PickPolicyFamily("")
+                                            style: "h-7 px-2 text-xs text-muted-foreground rounded-md border-0 shrink-0"
+                                        }
+                                    }
+                                    if .store.cfg_theme_family == "Auto" {
+                                        button "Auto" {
+                                            style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                        }
+                                    } else {
+                                        button "Auto" {
+                                            onclick: .PickPolicyFamily("Auto")
+                                            style: "h-7 px-2 text-xs text-muted-foreground rounded-md border-0 shrink-0"
+                                        }
+                                    }
+                                    if .store.cfg_theme_family == "Solarized" {
+                                        button "Solarized" {
+                                            style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                        }
+                                    } else {
+                                        button "Solarized" {
+                                            onclick: .PickPolicyFamily("Solarized")
+                                            style: "h-7 px-2 text-xs text-muted-foreground rounded-md border-0 shrink-0"
+                                        }
+                                    }
+                                }
+                            }
+                            row (style: "flex flex-row items-center gap-[8px]") {
+                                text "明暗" { style: "text-xs text-muted-foreground w-[52px] shrink-0" }
+                                if .store.cfg_theme_family == "" {
+                                    text "先选主题族" { style: "text-xs text-muted-foreground" }
+                                } else {
+                                    row (style: "flex flex-row items-center rounded-lg bg-muted p-[3px] gap-[3px] w-fit") {
+                                        if .store.cfg_theme_mode == "light" {
+                                            button "浅色" {
+                                                style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                            }
+                                        } else {
+                                            button "浅色" {
+                                                onclick: .PickPolicyMode("light")
+                                                style: "h-7 px-2 text-xs text-muted-foreground rounded-md border-0 shrink-0"
+                                            }
+                                        }
+                                        if .store.cfg_theme_mode == "dark" {
+                                            button "深色" {
+                                                style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                            }
+                                        } else {
+                                            button "深色" {
+                                                onclick: .PickPolicyMode("dark")
+                                                style: "h-7 px-2 text-xs text-muted-foreground rounded-md border-0 shrink-0"
+                                            }
+                                        }
+                                        if .store.cfg_theme_mode == "system" {
+                                            button "跟随系统" {
+                                                style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                            }
+                                        } else {
+                                            button "跟随系统" {
+                                                onclick: .PickPolicyMode("system")
+                                                style: "h-7 px-2 text-xs text-muted-foreground rounded-md border-0 shrink-0"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     if .store.section == "about" {
                         col (style: "flex flex-col gap-[10px] p-4 bg-card rounded-xl border border-border") {
@@ -365,5 +456,8 @@ widget DesktopPage {
         .PickTheme(v) -> { DesktopCfg.PickTheme(v) }
         .PickAccent(name) -> { DesktopCfg.PickAccent(name) }
         .PickTransparency(v) -> { DesktopCfg.PickTransparency(v) }
+        .PickPolicyFamily(v) -> { DesktopCfg.PickPolicyFamily(v) }
+        .PickPolicyMode(v) -> { DesktopCfg.PickPolicyMode(v) }
+        .RefreshPolicy -> { DesktopCfg.RefreshPolicy() }
     }
 }

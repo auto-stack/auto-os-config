@@ -17,6 +17,10 @@ const cfg_wallpapers_dir = ref<string>('')
 const cfg_theme = ref<string>('dark')
 const cfg_transparency = ref<string>('off')
 const cfg_notes_enabled = ref<string>('1')
+const cfg_theme_family = ref<string>('')
+const cfg_theme_mode = ref<string>('')
+const cfg_theme_rev = ref<string>('')
+const policy_rev_label = ref<string>('')
 const pinned_draft = ref<string>('')
 const pinned_saved = ref<string>('0')
 const wallpapers_dir_draft = ref<string>('')
@@ -52,6 +56,12 @@ if (cfg_transparency.value == '') {cfg_transparency.value = 'off';
 }cfg_notes_enabled.value = await cfgField(body.value, 'notes_enabled');
 if (cfg_notes_enabled.value == 'true') {cfg_notes_enabled.value = '1';
 }if (cfg_notes_enabled.value == '' || cfg_notes_enabled.value == 'false') {cfg_notes_enabled.value = '0';
+}
+cfg_theme_family.value = await cfgField(body.value, 'theme_family');
+cfg_theme_mode.value = await cfgField(body.value, 'theme_mode');
+cfg_theme_rev.value = await cfgField(body.value, 'theme_rev');
+if (cfg_theme_rev.value != '') {policy_rev_label.value = 'rev ' + cfg_theme_rev.value;
+} else {policy_rev_label.value = '';
 }} else {error.value = r.error;
 }
 loading.value = false;
@@ -73,6 +83,33 @@ if (r.ok == false) {error.value = r.error;
 body.value = await editField(body.value, 'notes_enabled', (() => { if (v == '1') { return 'true'; } else { return 'false'; } })());
 let r = await putConfigSafe(module_id.value, body.value);
 if (r.ok == false) {error.value = r.error;
+}
+ }
+    const PickPolicyFamily = async (v: string) => { if (v == '') {
+
+cfg_theme_family.value = '';
+cfg_theme_mode.value = '';
+body.value = await editField(body.value, 'theme_family', '');
+body.value = await editField(body.value, 'theme_mode', '');
+} else {cfg_theme_family.value = v;
+
+
+if (cfg_theme_mode.value != 'light' && cfg_theme_mode.value != 'dark' && cfg_theme_mode.value != 'system') {cfg_theme_mode.value = 'dark';
+}body.value = await editField(body.value, 'theme_family', v);
+body.value = await editField(body.value, 'theme_mode', cfg_theme_mode.value);
+}
+let r = await putConfigSafe(module_id.value, body.value);
+if (r.ok == false) {error.value = r.error;
+}
+RefreshPolicy();
+ }
+    const PickPolicyMode = async (v: string) => { 
+
+if (cfg_theme_family.value != '') {cfg_theme_mode.value = v;
+body.value = await editField(body.value, 'theme_mode', v);
+let r = await putConfigSafe(module_id.value, body.value);
+if (r.ok == false) {error.value = r.error;
+}RefreshPolicy();
 }
  }
     const PickPosition = async (v: string) => { cfg_dock_position.value = v;
@@ -99,6 +136,21 @@ body.value = await editField(body.value, 'transparency', v);
 let r = await putConfigSafe(module_id.value, body.value);
 if (r.ok == false) {error.value = r.error;
 }
+ }
+    const RefreshPolicy = async () => { 
+
+
+loading.value = true;
+let r = await fetchDesktopCfgSafe(module_id.value);
+if (r.ok) {body.value = r.body;
+cfg_theme_family.value = await cfgField(body.value, 'theme_family');
+cfg_theme_mode.value = await cfgField(body.value, 'theme_mode');
+cfg_theme_rev.value = await cfgField(body.value, 'theme_rev');
+if (cfg_theme_rev.value != '') {policy_rev_label.value = 'rev ' + cfg_theme_rev.value;
+} else {policy_rev_label.value = '';
+}} else {error.value = r.error;
+}
+loading.value = false;
  }
     const RequestWallpaperPick = async () => { let prev = await cfgField(body.value, 'wallpaper_request');
 let next: string = '2';
@@ -136,6 +188,10 @@ if (r.ok == false) {error.value = r.error;
         cfg_theme,
         cfg_transparency,
         cfg_notes_enabled,
+        cfg_theme_family,
+        cfg_theme_mode,
+        cfg_theme_rev,
+        policy_rev_label,
         pinned_draft,
         pinned_saved,
         wallpapers_dir_draft,
@@ -147,9 +203,12 @@ if (r.ok == false) {error.value = r.error;
         PickAccent,
         PickEnabled,
         PickNotes,
+        PickPolicyFamily,
+        PickPolicyMode,
         PickPosition,
         PickTheme,
         PickTransparency,
+        RefreshPolicy,
         RequestWallpaperPick,
         SavePinned,
         SaveWallpapersDir,

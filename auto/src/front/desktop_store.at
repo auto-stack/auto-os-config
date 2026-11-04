@@ -39,6 +39,16 @@ store DesktopCfg {
         var cfg_transparency str = "off"       // off | low | high
         var cfg_notes_enabled str = "1"        // 1 | 0
 
+        // auto-os/PLAN-057 T-03：宿主主题策略组读回（053 policy——config.at
+        // theme_family/theme_mode/theme_rev；theme_family ""= 未选 = legacy
+        // 链原样）。写侧只写 family/mode 两键（version/digest/rev 由宿主
+        // 唯一提交入口 stage 校验后回填——外部写方不手改）。
+        var cfg_theme_family str = ""          // "" | Auto | Solarized
+        var cfg_theme_mode str = ""            // light | dark | system（family 未选时空）
+        var cfg_theme_rev str = ""             // 宿主单调 revision 读回显示
+        // rev 显示标签（handler 算好，模板不插值——syslog pending_label 先例）
+        var policy_rev_label str = ""
+
         // ---- 输入草稿(空 = 不写)----
         var pinned_draft str = ""
         var pinned_saved str = "0"
@@ -52,7 +62,8 @@ store DesktopCfg {
               PickPosition(str), PickEnabled(str), DraftPinned(str), SavePinned,
               PickNotes(str),
               DraftWallpapersDir(str), SaveWallpapersDir, RequestWallpaperPick,
-              PickTheme(str), PickTransparency(str), PickAccent(str) }
+              PickTheme(str), PickTransparency(str), PickAccent(str),
+              PickPolicyFamily(str), PickPolicyMode(str), RefreshPolicy }
 
     on {
         .Init(id) -> {
@@ -97,6 +108,15 @@ store DesktopCfg {
                 }
                 if .cfg_notes_enabled == "" || .cfg_notes_enabled == "false" {
                     .cfg_notes_enabled = "0"
+                }
+                // PLAN-057 T-03：宿主主题策略组读回（缺席 = 未选 = legacy）。
+                .cfg_theme_family = cfgField(.body, "theme_family")
+                .cfg_theme_mode = cfgField(.body, "theme_mode")
+                .cfg_theme_rev = cfgField(.body, "theme_rev")
+                if .cfg_theme_rev != "" {
+                    .policy_rev_label = "rev " + .cfg_theme_rev
+                } else {
+                    .policy_rev_label = ""
                 }
             } else {
                 .error = r.error
@@ -217,6 +237,77 @@ store DesktopCfg {
             if r.ok == false {
                 .error = r.error
             }
+        }
+
+        // ── auto-os/PLAN-057 T-03：宿主主题策略（053 policy 收敛）──────────
+        // 写侧只写 theme_family/theme_mode 两键，经既有 PUT /api/config/
+        // desktop 链落盘（daemon merge 未触碰字段不丢）；宿主 config 外写
+        // 轮询差分臂按 P041 双路径把变更送**同一提交入口**（stage 校验→
+        // version/digest 回填→原子落盘→publish revision；未知 family/
+        // mode 未声明 → 具名拒绝 + 盘面保旧）。theme_rev 是宿主单调
+        // revision，外部写方不手改（desktop_config.rs 字段契约）。
+        // 合法变更读回 = RefreshPolicy 重拉（含宿主回填后的 rev）；
+        // 拒绝保旧 = 重拉显示旧值（错误面在宿主 shell __theme_status/
+        // __theme_error，os-config 读回保旧即为可见结果）。
+        .PickPolicyFamily(v) -> {
+            if v == "" {
+                // 未选 = 清空两键（宿主 parse 空值行读侧丢弃 = family None
+                // = legacy 链原样，行为与升级前逐字节一致）。
+                .cfg_theme_family = ""
+                .cfg_theme_mode = ""
+                .body = editField(.body, "theme_family", "")
+                .body = editField(.body, "theme_mode", "")
+            } else {
+                .cfg_theme_family = v
+                // mode 缺席时补默认 dark（family 候选要求 mode 被声明）；
+                // 已有 mode（light/dark/system）保持用户选择。
+                if .cfg_theme_mode != "light" && .cfg_theme_mode != "dark" && .cfg_theme_mode != "system" {
+                    .cfg_theme_mode = "dark"
+                }
+                .body = editField(.body, "theme_family", v)
+                .body = editField(.body, "theme_mode", .cfg_theme_mode)
+            }
+            let r = putConfigSafe(.module_id, .body)
+            if r.ok == false {
+                .error = r.error
+            }
+            .RefreshPolicy()
+        }
+
+        .PickPolicyMode(v) -> {
+            // family 未选时 mode 键不动（stage 对 family None 候选整读
+            // no-op——写 mode 无消费方，UI 侧禁用）。
+            if .cfg_theme_family != "" {
+                .cfg_theme_mode = v
+                .body = editField(.body, "theme_mode", v)
+                let r = putConfigSafe(.module_id, .body)
+                if r.ok == false {
+                    .error = r.error
+                }
+                .RefreshPolicy()
+            }
+        }
+
+        .RefreshPolicy -> {
+            // 重拉单源：宿主提交入口异步消费外写（轮询周期量级），读回
+            // 反映宿主校验/回填/拒绝保旧后的盘面真值（rev 变化 = 已提交
+            // 采纳；值回退 = 候选被拒保旧）。
+            .loading = true
+            let r = fetchDesktopCfgSafe(.module_id)
+            if r.ok {
+                .body = r.body
+                .cfg_theme_family = cfgField(.body, "theme_family")
+                .cfg_theme_mode = cfgField(.body, "theme_mode")
+                .cfg_theme_rev = cfgField(.body, "theme_rev")
+                if .cfg_theme_rev != "" {
+                    .policy_rev_label = "rev " + .cfg_theme_rev
+                } else {
+                    .policy_rev_label = ""
+                }
+            } else {
+                .error = r.error
+            }
+            .loading = false
         }
     }
 }
