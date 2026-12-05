@@ -26,6 +26,7 @@
 // vue 无此问题——Plan 551 T8 实测);间距用任意值形式 gap-[Npx]
 //(scale 档 gap-2/gap-3 在 vm 轨不落地,任意值两轨稳赢)。
 use desktop_store: DesktopCfg
+use theme_store: Theme
 
 widget DesktopPage {
     msg Msg { Nav(str),
@@ -37,13 +38,13 @@ widget DesktopPage {
 
     view {
         col (style: "flex-1 flex flex-col") {
-            if .store.loading {
+            if .store.desk_loading {
                 text "Loading desktop config..." { style: "text-xs text-muted" }
             }
-            if .store.loading == false && .store.error != "" {
-                text .store.error { style: "text-sm text-destructive" }
+            if .store.desk_loading == false && .store.desk_error != "" {
+                text .store.desk_error { style: "text-sm text-destructive" }
             }
-            if .store.loading == false && .store.error == "" {
+            if .store.desk_loading == false && .store.desk_error == "" {
                 // Tab 条:tabslist 形态(muted 容器 + 激活白底 pill)。
                 // PLAN-012 F5:显示(appearance) 缺省首置——主题/accent 最高频。
                 row (style: "w-fit inline-flex h-9 items-center gap-[4px] rounded-lg bg-muted p-[4px] mb-[16px]") {
@@ -320,7 +321,7 @@ widget DesktopPage {
                                 input {
                                     value: .store.wallpapers_dir_draft
                                     oninput: .DraftWallpapersDir
-                                    placeholder: "壁纸目录，如 D:\wallpapers"
+                                    placeholder: "壁纸目录，如 D:\\wallpapers"
                                     style: "flex-1 text-sm text-foreground bg-background rounded-lg border border-border px-2"
                                 }
                                 button "保存目录" {
@@ -453,8 +454,16 @@ widget DesktopPage {
         .DraftWallpapersDir(v) -> { DesktopCfg.DraftWallpapersDir(v) }
         .SaveWallpapersDir -> { DesktopCfg.SaveWallpapersDir() }
         .RequestWallpaperPick -> { DesktopCfg.RequestWallpaperPick() }
-        .PickTheme(v) -> { DesktopCfg.PickTheme(v) }
-        .PickAccent(name) -> { DesktopCfg.PickAccent(name) }
+        .PickTheme(v) -> {
+            if v == "dark" || v == "light" {
+                Theme.SetMode(v)
+            }
+            DesktopCfg.PickTheme(v)
+        }
+        .PickAccent(name) -> {
+            Theme.SetAccent(name)
+            DesktopCfg.PickAccent(name)
+        }
         .PickTransparency(v) -> { DesktopCfg.PickTransparency(v) }
         .PickPolicyFamily(v) -> { DesktopCfg.PickPolicyFamily(v) }
         .PickPolicyMode(v) -> { DesktopCfg.PickPolicyMode(v) }

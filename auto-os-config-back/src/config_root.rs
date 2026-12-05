@@ -8,8 +8,14 @@
 
 use std::path::PathBuf;
 
-/// Resolve the config root: `~/.config/autoos`.
+/// Resolve the config root: `AUTOOS_CONFIG_ROOT` override, else `~/.config/autoos`.
 pub fn config_root() -> Result<PathBuf, ConfigRootError> {
+    if let Ok(ov) = std::env::var("AUTOOS_CONFIG_ROOT") {
+        let trimmed = ov.trim();
+        if !trimmed.is_empty() {
+            return Ok(PathBuf::from(trimmed));
+        }
+    }
     let home = std::env::var("USERPROFILE")
         .or_else(|_| std::env::var("HOME"))
         .ok()

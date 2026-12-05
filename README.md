@@ -63,6 +63,7 @@ The same `auto/` view sources build BOTH tracks (single source, no `*_vm`
 forks — one widget tree, two backends):
 
 ```sh
+python tests/ace_acceptance.py -v   # ACE package-lane acceptance suite (isolated AUTOOS_CONFIG_ROOT / AUTOOS_UI_STATE_PATH / AUTOOS_BACK_PORT)
 ./scripts/e2e.sh              # web track gate (vite :17700 + Playwright, 28 assertions)
 node scripts/e2e-vm.mjs       # desktop track gate (auto run -r vm + MCP, 14 assertions, self-healing)
 node scripts/track-parity/capture.mjs --track vue|vm   # dual-track pixel capture

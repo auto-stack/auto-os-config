@@ -12,7 +12,221 @@
 //   - no array concat (VG5): rebuilds are loop+push
 //   - fn-module map reads are fine (Phase 1 L1-L3); handlers stay thin
 
+// ─── checked ACE contract record types ───────────────────────────────────────
+
+pub type DaemonTestRes {
+    status str
+    latency int
+    error str
+}
+
+pub type RawRes {
+    ok bool
+    error str
+    text str
+}
+
+pub type ModuleItem {
+    id str
+    kind str
+    name str
+    icon str
+    description str
+    group str
+    format str
+    view_name str
+    widgets str
+}
+
+pub type GroupItem {
+    id str
+    label str
+}
+
+pub type CollItem {
+    name str
+    description str
+}
+
+pub type ImageItem {
+    name str
+    path str
+}
+
+pub type ImageListRes {
+    ok bool
+    error str
+    items str
+    count int
+}
+
+pub type DesktopCfgRes {
+    ok bool
+    error str
+    body str
+}
+
+pub type ConfigRes {
+    ok bool
+    error str
+    value str
+    meta str
+}
+
+pub type OpRes {
+    ok bool
+    error str
+}
+
+pub type SysDiskItem {
+    drive str
+    pct int
+    free str
+    total str
+}
+
+pub type SystemInfoRes {
+    ok bool
+    hostname str
+    os_edition str
+    os_version str
+    kernel str
+    arch str
+    cpu str
+    cpu_name str
+    cpu_cores str
+    uptime str
+    mem_used str
+    mem_dash str
+    mem_display str
+    disks List<SysDiskItem>
+    gpus List<str>
+}
+
+pub type EntityFlatRes {
+    ok bool
+    error str
+    is_atom bool
+    value str
+    sidecar str
+    fm_name str
+    fm_description str
+    fm_body str
+}
+
 // ─── transport base ─────────────────────────────────────────────────────────
+
+fn parse_uint(s str) int {
+    var n = 0
+    var i = 0
+    let len = s.len()
+    loop {
+        if i >= len {
+            break
+        }
+        let ch = s.substr(i, 1)
+        if ch == "." {
+            break
+        }
+        if ch == "0" { n = n * 10 + 0 }
+        if ch == "1" { n = n * 10 + 1 }
+        if ch == "2" { n = n * 10 + 2 }
+        if ch == "3" { n = n * 10 + 3 }
+        if ch == "4" { n = n * 10 + 4 }
+        if ch == "5" { n = n * 10 + 5 }
+        if ch == "6" { n = n * 10 + 6 }
+        if ch == "7" { n = n * 10 + 7 }
+        if ch == "8" { n = n * 10 + 8 }
+        if ch == "9" { n = n * 10 + 9 }
+        i = i + 1
+    }
+    return n
+}
+
+#[api(method = "GET", path = "/api/system_info")]
+pub fn system_info() SystemInfoRes {
+    let t = get_text(daemon_base() + "/api/system-info")
+    if is_transport_error(t) || json.type_of(t) != "object" {
+        return SystemInfoRes {
+            ok: false,
+            hostname: "",
+            os_edition: "",
+            os_version: "",
+            kernel: "",
+            arch: "",
+            cpu: "",
+            cpu_name: "",
+            cpu_cores: "",
+            uptime: "",
+            mem_used: "",
+            mem_dash: "0 100",
+            mem_display: "",
+            disks: [],
+            gpus: [],
+        }
+    }
+    let us = parse_uint(json.get(t, "uptime_s"))
+    let ud = us / 86400
+    let uh = (us - ud * 86400) / 3600
+    let um = (us - ud * 86400 - uh * 3600) / 60
+    var uptime = um.to_str() + "m"
+    if ud > 0 {
+        uptime = ud.to_str() + "d " + uh.to_str() + "h " + um.to_str() + "m"
+    } else if uh > 0 {
+        uptime = uh.to_str() + "h " + um.to_str() + "m"
+    }
+    let mp = parse_uint(json.get(t, "memory_used_percent"))
+    let mrest = 100 - mp
+    var dl = []
+    let disks_raw = json.get(t, "disks")
+    if json.type_of(disks_raw) == "array" {
+        let dn = json.len(disks_raw)
+        var di = 0
+        loop {
+            if di >= dn {
+                break
+            }
+            let d = json.get_at(disks_raw, di)
+            dl.push(SysDiskItem {
+                drive: unquote(json.get(d, "drive")),
+                pct: parse_uint(json.get(d, "used_percent")),
+                free: json.get(d, "free_gb"),
+                total: json.get(d, "total_gb"),
+            })
+            di = di + 1
+        }
+    }
+    var gl = []
+    let gpus_raw = json.get(t, "gpus")
+    if json.type_of(gpus_raw) == "array" {
+        let gn = json.len(gpus_raw)
+        var gi = 0
+        loop {
+            if gi >= gn {
+                break
+            }
+            gl.push(unquote(json.get_at(gpus_raw, gi)))
+            gi = gi + 1
+        }
+    }
+    return SystemInfoRes {
+        ok: true,
+        hostname: unquote(json.get(t, "hostname")),
+        os_edition: unquote(json.get(t, "os_edition")),
+        os_version: unquote(json.get(t, "os_version")),
+        kernel: unquote(json.get(t, "kernel")),
+        arch: unquote(json.get(t, "arch")),
+        cpu: unquote(json.get(t, "cpu")),
+        cpu_name: unquote(json.get(t, "cpu_name")),
+        cpu_cores: json.get(t, "cpu_cores"),
+        uptime: uptime,
+        mem_used: mp.to_str(),
+        mem_dash: mp.to_str() + " " + mrest.to_str(),
+        mem_display: json.get(t, "memory_free_mb") + " / " + json.get(t, "memory_total_mb") + " MB free",
+        disks: dl,
+        gpus: gl,
+    }
+}
 
 pub fn daemon_base() str {
     let override = Env.get("AUTOOS_DAEMON")
@@ -329,6 +543,7 @@ pub fn tableColsOf(frag str, module_id str) []any {
 }
 
 /// Init 预热（vm 同步；vue 端孪生是 async，走 await）。
+#[api(method = "POST", path = "/api/warmEnumsText")]
 pub fn warmEnumsText(body str, module_id str) bool {
     let n = entriesCount(body)
     var i = 0
@@ -336,7 +551,7 @@ pub fn warmEnumsText(body str, module_id str) bool {
         if i >= n {
             break
         }
-        let e = entryAt(body, i, module_id)
+        let e = entryAtImpl(body, i, module_id, "{}")
         if e.kind == "table" {
             tableColsOf(e.frag, module_id)
         }
@@ -347,7 +562,7 @@ pub fn warmEnumsText(body str, module_id str) bool {
                 if j >= sc {
                     break
                 }
-                let sub = subAt(body, e.key, j, module_id)
+                let sub = subAtObj(body, e.key, j, module_id)
                 if sub.is_table {
                     tableColsOf(sub.frag, module_id)
                 }
@@ -391,6 +606,7 @@ fn arrayReplaced(arr str, i int, newRow str) str {
 }
 
 /// 表格单元格整改（css-era setCell：按旧单元格类型重定型后整片替换）。
+#[api(method = "POST", path = "/api/setCellText")]
 pub fn setCellText(body str, path str, i int, col str, v str) str {
     let arr = fragAt(body, path)
     if json.type_of(arr) != "array" {
@@ -406,6 +622,7 @@ pub fn setCellText(body str, path str, i int, col str, v str) str {
 }
 
 /// 追加空行（css-era blankRow：按现有列全集补 ""；空表 → {}）。
+#[api(method = "POST", path = "/api/tableAddRowText")]
 pub fn tableAddRowText(body str, path str) str {
     let arr = fragAt(body, path)
     if json.type_of(arr) != "array" {
@@ -432,6 +649,7 @@ pub fn tableAddRowText(body str, path str) str {
 }
 
 /// 删除第 i 行。
+#[api(method = "POST", path = "/api/tableRemoveRowText")]
 pub fn tableRemoveRowText(body str, path str, i int) str {
     let arr = fragAt(body, path)
     if json.type_of(arr) != "array" {
@@ -488,37 +706,43 @@ pub fn widgetFor(widgets_text str, field str) str {
 
 /// GET /api/config/<id> 单取 + 平铺读(VG12/VG13-safe:body 文本 +
 /// cfgField 逐字段 getter)。
-pub fn fetchDesktopCfgSafe(id str) any {
+#[api(method = "POST", path = "/api/fetchDesktopCfgSafe")]
+pub fn fetchDesktopCfgSafe(id str) DesktopCfgRes {
     let r = fetchConfigSafe(id)
     if r.ok == false {
-        return { ok: false, error: r.error, body: "{}" }
+        return DesktopCfgRes { ok: false, error: r.error, body: "{}" }
     }
-    return { ok: true, error: "", body: r.value }
+    return DesktopCfgRes { ok: true, error: "", body: r.value }
 }
 
 /// 平铺字段读(unquote 后的显示值;缺席 = "")。
+#[api(method = "POST", path = "/api/cfgField")]
 pub fn cfgField(body str, key str) str {
     return unquote(json.get(body, key))
 }
 
 /// POST /api/action/list-dir → 图片枚举原始文本(wallpaper_picker 数据源)。
-pub fn listImagesSafe(dir str) any {
+#[api(method = "POST", path = "/api/listImagesSafe")]
+pub fn listImagesSafe(dir str) ImageListRes {
     let t = http.post_json(daemon_base() + "/api/action/list-dir", "{\"path\":" + quote_json(dir) + "}")
     if is_transport_error(t) || json.type_of(t) != "array" {
-        return { ok: false, error: "目录枚举失败", items: "[]", count: 0 }
+        return ImageListRes { ok: false, error: "目录枚举失败", items: "[]", count: 0 }
     }
-    return { ok: true, error: "", items: t, count: json.len(t) }
+    return ImageListRes { ok: true, error: "", items: t, count: json.len(t) }
 }
 
+#[api(method = "POST", path = "/api/imageCount")]
 pub fn imageCount(items str) int {
     return json.len(items)
 }
 
-pub fn imageAt(items str, i int) any {
+#[api(method = "POST", path = "/api/imageAt")]
+pub fn imageAt(items str, i int) ImageItem {
     let ent = json.get_at(items, i)
-    return { name: unquote(json.get(ent, "name")), path: unquote(json.get(ent, "path")) }
+    return ImageItem { name: unquote(json.get(ent, "name")), path: unquote(json.get(ent, "path")) }
 }
 
+#[api(method = "GET", path = "/api/getHash")]
 pub fn getHash() str {
     // no URL hash on the desktop; deep-link branch skips naturally
     return ""
@@ -553,21 +777,23 @@ pub fn expandGroupFor(expanded []any, groups []any, id str) []any {
 
 // ─── file-config (config_editor surface, vm widgets) ────────────────────────
 
-pub fn fetchConfigSafe(id str) any {
+#[api(method = "POST", path = "/api/fetchConfigSafe")]
+pub fn fetchConfigSafe(id str) ConfigRes {
     let t = get_text(daemon_base() + "/api/config/" + id)
     if is_transport_error(t) {
-        return { ok: false, error: "Failed to load config" }
+        return ConfigRes { ok: false, error: "Failed to load config", value: "{}", meta: "{}" }
     }
-    return { ok: true, value: json.get(t, "value"), meta: json.get(t, "meta") }
+    return ConfigRes { ok: true, error: "", value: json.get(t, "value"), meta: json.get(t, "meta") }
 }
 
-pub fn putConfigSafe(id str, body str) any {
+#[api(method = "POST", path = "/api/putConfigSafe")]
+pub fn putConfigSafe(id str, body str) OpRes {
     let payload = "{\"value\":" + body + "}"
     let res = http.put(daemon_base() + "/api/config/" + id, payload)
     if res.status() != 200 {
-        return { ok: false, error: "Save failed" }
+        return OpRes { ok: false, error: "Save failed" }
     }
-    return { ok: true }
+    return OpRes { ok: true, error: "" }
 }
 
 
@@ -780,30 +1006,33 @@ pub fn fetchEntitySafe(mid str, name str) any {
     }
 }
 
-pub fn createEntitySafe(mid str, name str) any {
+#[api(method = "POST", path = "/api/createEntitySafe")]
+pub fn createEntitySafe(mid str, name str) OpRes {
     let payload = "{\"name\":" + quote_json(name) + "}"
     let res = http.post(daemon_base() + "/api/collection/" + mid, payload)
     if res.status() != 200 {
-        return { ok: false, error: "Create failed" }
+        return OpRes { ok: false, error: "Create failed" }
     }
-    return { ok: true }
+    return OpRes { ok: true, error: "" }
 }
 
-pub fn putEntitySafe(mid str, name str, body str, sidecar str) any {
+#[api(method = "POST", path = "/api/putEntitySafe")]
+pub fn putEntitySafe(mid str, name str, body str, sidecar str) OpRes {
     let payload = "{\"value\":" + body + ",\"sidecar\":" + quote_json(sidecar) + "}"
     let res = http.put(daemon_base() + "/api/collection/" + mid + "/" + name, payload)
     if res.status() != 200 {
-        return { ok: false, error: "Save failed" }
+        return OpRes { ok: false, error: "Save failed" }
     }
-    return { ok: true }
+    return OpRes { ok: true, error: "" }
 }
 
-pub fn deleteEntitySafe(mid str, name str) any {
+#[api(method = "POST", path = "/api/deleteEntitySafe")]
+pub fn deleteEntitySafe(mid str, name str) OpRes {
     let res = http.delete(daemon_base() + "/api/collection/" + mid + "/" + name)
     if res.status() != 200 {
-        return { ok: false, error: "Delete failed" }
+        return OpRes { ok: false, error: "Delete failed" }
     }
-    return { ok: true }
+    return OpRes { ok: true, error: "" }
 }
 
 /// CollectionBrowser list filter (name/description substring).
@@ -828,14 +1057,40 @@ pub fn filterEntities(list []any, q str) []any {
 // ─── theme (D7: file persistence on the desktop) ────────────────────────────
 
 fn ui_state_path() str {
+    let ov = Env.get("AUTOOS_UI_STATE_PATH")
+    if ov != "" {
+        return ov
+    }
     return Env.local_data_dir() + "/autoos-ui.json"
 }
 
+fn read_ui_state_text(p str) str {
+    if !File.exists(p) {
+        return ""
+    }
+    var t str = ""
+    try {
+        t = File.read_text(p)
+    } catch {
+        t = ""
+    }
+    return t
+}
+
+fn is_valid_accent(name str) bool {
+    return name == "indigo" || name == "coral" || name == "ocean" || name == "sage" || name == "amber"
+}
+
+fn is_valid_mode(mode str) bool {
+    return mode == "light" || mode == "dark"
+}
+
+#[api(method = "GET", path = "/api/loadAccent")]
 pub fn loadAccent() str {
-    let t = File.read_text(ui_state_path())
+    let t = read_ui_state_text(ui_state_path())
     if json.type_of(t) == "object" {
         let v = unquote(json.get(t, "accent"))
-        if v == "indigo" || v == "coral" || v == "ocean" || v == "sage" || v == "amber" {
+        if is_valid_accent(v) {
             return v
         }
     }
@@ -845,53 +1100,75 @@ pub fn loadAccent() str {
 // 446 前置修复：上游 Plan 409 §8/458 起，codegen 对拥有 accent_color/dark_mode
 // 的 store 注入内嵌 applyAccent 助手——与本文件同名 pub fn 在生成的 TS 里撞名
 // （TS2440）。桌面持久化 fn 改名 saveAccent（与 loadAccent 对称）。
-pub fn saveAccent(name str) {
-    let t = File.read_text(ui_state_path())
+#[api(method = "POST", path = "/api/saveAccent")]
+pub fn saveAccent(name str) bool {
+    if !is_valid_accent(name) {
+        return false
+    }
+    let p = ui_state_path()
+    let t = read_ui_state_text(p)
     var next = "{\"accent\":" + quote_json(name) + "}"
     if json.type_of(t) == "object" {
         next = set_obj_field(t, "accent", quote_json(name))
     }
-    File.write_text(ui_state_path(), next)
+    try {
+        File.write_text(p, next)
+    } catch {
+        return false
+    }
+    return true
 }
 
 // ─── theme mode (概要页四期:深/浅色切换,与 accent 同文件字段共存) ────────────
 
+#[api(method = "GET", path = "/api/loadMode")]
 pub fn loadMode() str {
-    let t = File.read_text(ui_state_path())
+    let t = read_ui_state_text(ui_state_path())
     if json.type_of(t) == "object" {
         let v = unquote(json.get(t, "mode"))
-        if v == "light" || v == "dark" {
+        if is_valid_mode(v) {
             return v
         }
     }
     return "dark"
 }
 
-pub fn saveMode(mode str) {
-    let t = File.read_text(ui_state_path())
+#[api(method = "POST", path = "/api/saveMode")]
+pub fn saveMode(mode str) bool {
+    if !is_valid_mode(mode) {
+        return false
+    }
+    let p = ui_state_path()
+    let t = read_ui_state_text(p)
     var next = "{\"mode\":" + quote_json(mode) + "}"
     if json.type_of(t) == "object" {
         next = set_obj_field(t, "mode", quote_json(mode))
     }
-    File.write_text(ui_state_path(), next)
+    try {
+        File.write_text(p, next)
+    } catch {
+        return false
+    }
+    return true
 }
 
 // ─── daemon connection test (DaemonView surface) ────────────────────────────
 
-pub fn testDaemon() any {
+#[api(method = "GET", path = "/api/testDaemon")]
+pub fn testDaemon() DaemonTestRes {
     let t = http.post_json(daemon_base() + "/api/action/test-daemon", "{\"use_default\":true}")
     if is_transport_error(t) {
-        return { status: "unreachable", latency: 0, error: "" }
+        return DaemonTestRes { status: "unreachable", latency: 0, error: "" }
     }
     if json.type_of(t) != "object" {
-        return { status: "fail", latency: 0, error: "bad response" }
+        return DaemonTestRes { status: "fail", latency: 0, error: "bad response" }
     }
     let success = json.get(t, "success")
     let err = unquote(json.get(t, "error"))
     if success == "true" {
-        return { status: "ok", latency: 0, error: "" }
+        return DaemonTestRes { status: "ok", latency: 0, error: "" }
     }
-    return { status: "fail", latency: 0, error: err }
+    return DaemonTestRes { status: "fail", latency: 0, error: err }
 }
 
 
@@ -910,23 +1187,41 @@ pub fn testDaemon() any {
 
 // ─── flat list surface (VG12/VG13-safe: text + count + per-item getters) ────
 
-pub fn fetchModulesRaw() any {
-    let t = get_text(daemon_base() + "/api/modules")
-    if is_transport_error(t) || json.type_of(t) != "array" {
-        return { ok: false, error: "Failed to load modules: bad response", text: "" }
+fn module_entry_item(ent str) ModuleItem {
+    return ModuleItem {
+        id: unquote(json.get(ent, "id")),
+        kind: unquote(json.get(ent, "kind")),
+        name: unquote(json.get(ent, "name")),
+        icon: unquote(json.get(ent, "icon")),
+        description: unquote(json.get(ent, "description")),
+        group: unquote(json.get(ent, "group")),
+        format: unquote(json.get(ent, "format")),
+        view_name: unquote(json.get(ent, "view")),
+        widgets: json.get(ent, "widgets"),
     }
-    return { ok: true, error: "", text: t }
 }
 
+#[api(method = "GET", path = "/api/fetchModulesRaw")]
+pub fn fetchModulesRaw() RawRes {
+    let t = get_text(daemon_base() + "/api/modules")
+    if is_transport_error(t) || json.type_of(t) != "array" {
+        return RawRes { ok: false, error: "Failed to load modules: bad response", text: "" }
+    }
+    return RawRes { ok: true, error: "", text: t }
+}
+
+#[api(method = "POST", path = "/api/modulesCount")]
 pub fn modulesCount(text str) int {
     return json.len(text)
 }
 
-pub fn moduleAt(text str, i int) any {
-    return module_entry(json.get_at(text, i))
+#[api(method = "POST", path = "/api/moduleAt")]
+pub fn moduleAt(text str, i int) ModuleItem {
+    return module_entry_item(json.get_at(text, i))
 }
 
 /// Unique group labels, insertion order (index into this list = group index).
+#[api(method = "POST", path = "/api/groupCount")]
 pub fn groupCount(text str) int {
     var labels = []
     let n = json.len(text)
@@ -952,7 +1247,8 @@ pub fn groupCount(text str) int {
     return labels.len()
 }
 
-pub fn groupAt(text str, gi int) any {
+#[api(method = "POST", path = "/api/groupAt")]
+pub fn groupAt(text str, gi int) GroupItem {
     var labels = []
     let n = json.len(text)
     var i = 0
@@ -982,7 +1278,7 @@ pub fn groupAt(text str, gi int) any {
         }
         i2 = i2 + 1
     }
-    return { id: lab.to_lower().replace(" ", "-"), label: lab }
+    return GroupItem { id: lab.to_lower().replace(" ", "-"), label: lab }
 }
 
 fn group_label_at(text str, gi int) str {
@@ -990,6 +1286,7 @@ fn group_label_at(text str, gi int) str {
     return g.label
 }
 
+#[api(method = "POST", path = "/api/groupMemberCount")]
 pub fn groupMemberCount(text str, gi int) int {
     let lab = group_label_at(text, gi)
     var n_out = 0
@@ -1008,7 +1305,8 @@ pub fn groupMemberCount(text str, gi int) int {
     return n_out
 }
 
-pub fn groupMemberAt(text str, gi int, mi int) any {
+#[api(method = "POST", path = "/api/groupMemberAt")]
+pub fn groupMemberAt(text str, gi int, mi int) ModuleItem {
     let lab = group_label_at(text, gi)
     var hits = 0
     let n = json.len(text)
@@ -1021,15 +1319,16 @@ pub fn groupMemberAt(text str, gi int, mi int) any {
         let g = unquote(json.get(ent, "group"))
         if g == lab {
             if hits == mi {
-                return module_entry(ent)
+                return module_entry_item(ent)
             }
             hits = hits + 1
         }
         i = i + 1
     }
-    return { id: "", kind: "", name: "", icon: "", description: "", group: "", format: "" }
+    return ModuleItem { id: "", kind: "", name: "", icon: "", description: "", group: "", format: "", view_name: "", widgets: "{}" }
 }
 
+#[api(method = "POST", path = "/api/standaloneCount")]
 pub fn standaloneCount(text str) int {
     var n_out = 0
     let n = json.len(text)
@@ -1047,7 +1346,8 @@ pub fn standaloneCount(text str) int {
     return n_out
 }
 
-pub fn standaloneAt(text str, si int) any {
+#[api(method = "POST", path = "/api/standaloneAt")]
+pub fn standaloneAt(text str, si int) ModuleItem {
     var hits = 0
     let n = json.len(text)
     var i = 0
@@ -1059,13 +1359,13 @@ pub fn standaloneAt(text str, si int) any {
         let g = unquote(json.get(ent, "group"))
         if g == "" {
             if hits == si {
-                return module_entry(ent)
+                return module_entry_item(ent)
             }
             hits = hits + 1
         }
         i = i + 1
     }
-    return { id: "", kind: "", name: "", icon: "", description: "", group: "", format: "" }
+    return ModuleItem { id: "", kind: "", name: "", icon: "", description: "", group: "", format: "", view_name: "", widgets: "{}" }
 }
 
 /// Flat module selection — REMOVED (446 撤绕行 VG14/D4)：store 侧回归
@@ -1074,39 +1374,44 @@ pub fn standaloneAt(text str, si int) any {
 
 // ─── collection flat surface ────────────────────────────────────────────────
 
-pub fn fetchCollectionListRaw(mid str) any {
+#[api(method = "POST", path = "/api/fetchCollectionListRaw")]
+pub fn fetchCollectionListRaw(mid str) RawRes {
     let t = get_text(daemon_base() + "/api/collection/" + mid)
     if is_transport_error(t) || json.type_of(t) != "array" {
-        return { ok: false, error: "Failed to load collection", text: "" }
+        return RawRes { ok: false, error: "Failed to load collection", text: "" }
     }
-    return { ok: true, error: "", text: t }
+    return RawRes { ok: true, error: "", text: t }
 }
 
+#[api(method = "POST", path = "/api/collectionCount")]
 pub fn collectionCount(text str) int {
     return json.len(text)
 }
 
-pub fn collectionAt(text str, i int) any {
+#[api(method = "POST", path = "/api/collectionAt")]
+pub fn collectionAt(text str, i int) CollItem {
     let ent = json.get_at(text, i)
-    return { name: unquote(json.get(ent, "name")), description: unquote(json.get(ent, "description")) }
+    return CollItem { name: unquote(json.get(ent, "name")), description: unquote(json.get(ent, "description")) }
 }
 
 /// Flat entity fetch (VG12: no nested atom/fm maps).
-pub fn fetchEntityFlat(mid str, name str) any {
+#[api(method = "POST", path = "/api/fetchEntityFlat")]
+pub fn fetchEntityFlat(mid str, name str) EntityFlatRes {
     let t = get_text(daemon_base() + "/api/collection/" + mid + "/" + name)
     if is_transport_error(t) {
-        return { ok: false, error: "Failed to load entity", is_atom: false, value: "", sidecar: "", fm_name: "", fm_description: "", fm_body: "" }
+        return EntityFlatRes { ok: false, error: "Failed to load entity", is_atom: false, value: "", sidecar: "", fm_name: "", fm_description: "", fm_body: "" }
     }
     let value = json.get(t, "value")
     if value != "" && value != "null" {
         // sidecar/fm_* parse-first（同 fetchEntitySafe 注）：unquote 对重转义
         // 字面量只剥引号不解转义，sidecar 存回即 2^k 翻倍（446 五A）。
-        return { ok: true, error: "", is_atom: true, value: value, sidecar: json.parse(json.get(t, "sidecar")), fm_name: "", fm_description: "", fm_body: "" }
+        return EntityFlatRes { ok: true, error: "", is_atom: true, value: value, sidecar: json.parse(json.get(t, "sidecar")), fm_name: "", fm_description: "", fm_body: "" }
     }
-    return { ok: true, error: "", is_atom: false, value: "", sidecar: "", fm_name: json.parse(json.get(t, "name")), fm_description: json.parse(json.get(t, "description")), fm_body: json.parse(json.get(t, "body")) }
+    return EntityFlatRes { ok: true, error: "", is_atom: false, value: "", sidecar: "", fm_name: json.parse(json.get(t, "name")), fm_description: json.parse(json.get(t, "description")), fm_body: json.parse(json.get(t, "body")) }
 }
 
 /// entries count of an atom body text.
+#[api(method = "POST", path = "/api/entriesCount")]
 pub fn entriesCount(body str) int {
     return json.len(body)
 }
@@ -1126,19 +1431,14 @@ pub fn fragHasKey(frag str, name str) bool {
 /// entryAt with full descriptor (flat): k/ckind/label/display/frag/is_table/ek/ew/ep/url
 /// box_class (2026-08-27 像素对拍): 顶层条目的行容器类——css-era .field-row
 /// (grid 160px/1fr gap12)。子表单盒子由 subAt 的 subform-cont 系列拼装。
-pub fn entryAt(body str, i int, module_id str) any {
-    return entryAtImpl(body, i, module_id, "{}")
+#[api(method = "POST", path = "/api/entryAt")]
+pub fn entryAt(body str, i int, module_id str) str {
+    return json.stringify(entryAtImpl(body, i, module_id, "{}"))
 }
 
-/// Plan 559 W6: entryAt with the module's field→widget overrides applied —
-/// the entry kind becomes the declared widget name (wallpaper_picker /
-/// dir_picker) so the generic ConfigEditor mounts the field widget instead
-/// of the flat input. widgets_text = the module registry entry's widgets
-/// object text (ConfigEditor receives it as a prop from app.at, which reads
-/// Modules.active_widgets — loaded once per module selection, no per-render
-/// HTTP).
-pub fn entryAtW(body str, i int, module_id str, widgets_text str) any {
-    return entryAtImpl(body, i, module_id, widgets_text)
+#[api(method = "POST", path = "/api/entryAtW")]
+pub fn entryAtW(body str, i int, module_id str, widgets_text str) str {
+    return json.stringify(entryAtImpl(body, i, module_id, widgets_text))
 }
 
 fn entryAtImpl(body str, i int, module_id str, widgets_text str) any {
@@ -1189,6 +1489,7 @@ fn entryAtImpl(body str, i int, module_id str, widgets_text str) any {
 
 
 /// The group id (expanded-form) of the module `id`, "" when standalone.
+#[api(method = "POST", path = "/api/groupOfModule")]
 pub fn groupOfModule(text str, id str) str {
     let gc = groupCount(text)
     var gi = 0
@@ -1215,6 +1516,7 @@ pub fn groupOfModule(text str, id str) str {
 }
 
 /// Whole edit: old fragment lookup + typed re-fragment + body text rebuild.
+#[api(method = "POST", path = "/api/editField")]
 pub fn editField(body str, path str, new_str str) str {
     let parts = path.split(".")
     var old_frag = ""
@@ -1232,6 +1534,7 @@ pub fn editField(body str, path str, new_str str) str {
 
 
 /// Tags control edit: add/remove one element of the string-array at `key`.
+#[api(method = "POST", path = "/api/editTagField")]
 pub fn editTagField(body str, key str, add str, remove str) str {
     let frag = json.get(body, key)
     let frag2 = setEntryTag(frag, add, remove)
@@ -1243,17 +1546,17 @@ pub fn editTagField(body str, key str, add str, remove str) str {
 /// ── Plan 008 batch 3: unified config editor contract (text pipeline) ──────
 
 /// Field count of a subform object (one nesting level).
+#[api(method = "POST", path = "/api/subCount")]
 pub fn subCount(frag str) int {
     return json.len(frag)
 }
 
-/// Flat descriptor of a subform's j-th field; `head` is the subform key and
-/// doubles as the provider context (vue cfgProvider semantics). The key is
-/// the dotted path editField understands.
-/// box_class (2026-08-27 像素对拍): 平铺条目拼装 css-era subform 盒——header
-/// 行自带边框，子行 subform-cont 只补左右边，末行补底边+下圆角（first/last
-/// 由 api 预计算，视图无法前瞻）。
-pub fn subAt(body str, head str, j int, module_id str) any {
+#[api(method = "POST", path = "/api/subAt")]
+pub fn subAt(body str, head str, j int, module_id str) str {
+    return json.stringify(subAtObj(body, head, j, module_id))
+}
+
+fn subAtObj(body str, head str, j int, module_id str) any {
     let sub = json.get(body, head)
     let ks = json.keys(sub)
     var ku = ""
@@ -1295,20 +1598,23 @@ pub fn subAt(body str, head str, j int, module_id str) any {
 }
 
 /// Meta file path of a fetchConfigSafe result (input is the meta fragment).
+#[api(method = "POST", path = "/api/metaFile")]
 pub fn metaFile(meta str) str {
     return unquote(json.get(meta, "file"))
 }
 
 /// Insert an empty top-level block (Plan 005 add-block, text surgery).
+#[api(method = "POST", path = "/api/addBlockText")]
 pub fn addBlockText(body str, name str) str {
     if json.len(body) == 0 {
         return "{" + quote_json(name) + ": {}}"
     }
     let inner = body.substr(1, body.len() - 2)
-    return "{" + quote_json(name) + ": {}," + inner + ")"
+    return "{" + quote_json(name) + ": {}," + inner + "}"
 }
 
 /// Does the top level already contain `name`?
+#[api(method = "POST", path = "/api/bodyHasText")]
 pub fn bodyHasText(body str, name str) bool {
     let ks = json.keys(body)
     for k in ks {
@@ -1320,15 +1626,61 @@ pub fn bodyHasText(body str, name str) bool {
 }
 
 /// DELETE /api/config/:id/blocks/:name (mirrors api.ts deleteBlockSafe).
-pub fn deleteBlockSafe(id str, name str) any {
+#[api(method = "POST", path = "/api/deleteBlockSafe")]
+pub fn deleteBlockSafe(id str, name str) OpRes {
     let del = http.delete(daemon_base() + "/api/config/" + id + "/blocks/" + name, "")
     if is_transport_error(del) {
-        return { ok: false, error: "Delete request failed" }
+        return OpRes { ok: false, error: "Delete request failed" }
     }
-    return { ok: true }
+    return OpRes { ok: true, error: "" }
 }
 
 /// Display value of one top-level field (toggle flip logic in child handlers).
+#[api(method = "POST", path = "/api/fieldDisplayOf")]
 pub fn fieldDisplayOf(body str, key str) str {
     return displayOf(json.get(body, key))
+}
+
+/// AutoTerm in-process engine shims routed through checked back.api endpoints.
+#[api(method = "POST", path = "/api/termSpawn")]
+pub fn termSpawn(cols int, rows int) int {
+    return Term.engine_spawn(cols, rows)
+}
+
+#[api(method = "POST", path = "/api/termFree")]
+pub fn termFree(handle int) bool {
+    Term.engine_free(handle)
+    return true
+}
+
+#[api(method = "POST", path = "/api/termWriteLine")]
+pub fn termWriteLine(handle int, text str) bool {
+    Term.engine_write_line(handle, text)
+    return true
+}
+
+#[api(method = "POST", path = "/api/termInterrupt")]
+pub fn termInterrupt(handle int) bool {
+    Term.engine_interrupt(handle)
+    return true
+}
+
+#[api(method = "POST", path = "/api/termResize")]
+pub fn termResize(handle int, cols int, rows int) bool {
+    Term.engine_resize(handle, cols, rows)
+    return true
+}
+
+pub type TermRowsRes {
+    rows List<str>
+}
+
+#[api(method = "POST", path = "/api/termRows")]
+pub fn termRows(handle int) TermRowsRes {
+    return TermRowsRes { rows: Term.engine_rows(handle) }
+}
+
+#[api(method = "POST", path = "/api/termIsExited")]
+pub fn termIsExited(handle int) bool {
+    return Term.engine_is_exited(handle)
 }

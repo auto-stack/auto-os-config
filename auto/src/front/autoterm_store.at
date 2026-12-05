@@ -7,12 +7,14 @@
 //(Open=spawn / Close=free);.Tick 由 App 根 widget 200ms 节拍转发,
 // 收割引擎输出快照——loop+push 重建纯模型数组(VG5 惯例,规避 native
 // list 直入 state 的 RC 面)。
+use back.api: termSpawn, termFree, termWriteLine, termInterrupt, termResize, termRows, termIsExited
+
 store AutoTerm {
     model {
         var term_handle int = 0
         var term_cols int = 80
         var term_rows int = 24
-        var term_lines Array<str> = []
+        var term_lines = []
         var term_input str = ""
         var term_exited bool = false
         var term_status str = "idle"
@@ -23,7 +25,7 @@ store AutoTerm {
     on {
         .Open -> {
             if .term_handle == 0 {
-                var h = Term.engine_spawn(.term_cols, .term_rows)
+                var h = termSpawn(.term_cols, .term_rows).await
                 if h > 0 {
                     .term_handle = h
                     .term_status = "running"
@@ -34,7 +36,7 @@ store AutoTerm {
         }
         .Close -> {
             if .term_handle > 0 {
-                Term.engine_free(.term_handle)
+                termFree(.term_handle).await
             }
             .term_handle = 0
             .term_status = "idle"
@@ -43,14 +45,14 @@ store AutoTerm {
         .Send -> {
             if .term_handle > 0 {
                 if .term_input != "" {
-                    Term.engine_write_line(.term_handle, .term_input)
+                    termWriteLine(.term_handle, .term_input).await
                     .term_input = ""
                 }
             }
         }
         .Interrupt -> {
             if .term_handle > 0 {
-                Term.engine_interrupt(.term_handle)
+                termInterrupt(.term_handle).await
             }
         }
         .ResizeToggle -> {
@@ -62,7 +64,7 @@ store AutoTerm {
                 .term_rows = 24
             }
             if .term_handle > 0 {
-                Term.engine_resize(.term_handle, .term_cols, .term_rows)
+                termResize(.term_handle, .term_cols, .term_rows).await
             }
         }
         .InputChanged(v) -> {
@@ -70,20 +72,9 @@ store AutoTerm {
         }
         .Tick -> {
             if .term_handle > 0 {
-                var snap = Term.engine_rows(.term_handle)
-                var n = snap.len()
-                var out = []
-                var i = 0
-                loop {
-                    if i >= n {
-                        break
-                    }
-                    var line = snap.get(i)
-                    out.push(line)
-                    i = i + 1
-                }
-                .term_lines = out
-                .term_exited = Term.engine_is_exited(.term_handle)
+                var snap = termRows(.term_handle).await
+                .term_lines = snap.rows
+                .term_exited = termIsExited(.term_handle).await
                 if .term_exited {
                     .term_status = "exited"
                 }

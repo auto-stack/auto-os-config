@@ -34,7 +34,7 @@ use theme_store: Theme
 // 收割引擎输出快照)。
 use autoterm_page: AutoTermPage
 use autoterm_store: AutoTerm
-use back.api: system_info, fetchModulesRaw, modulesCount, moduleAt
+use back.api: SysDiskItem, system_info, fetchModulesRaw, modulesCount, moduleAt
 
 // auto-os/PLAN-057 T-03：官方主题包主题名导入（031 合同消费面——pac `dep
 // themes` 声明使包可解析，本 use 把包内 pub 主题收进收集链；无此行 themes
@@ -64,8 +64,8 @@ widget App {
         var sys_mem_used str = ""
         var sys_mem_dash str = "0 100"
         var sys_mem_display str = ""
-        var disks Array<any> = []
-        var gpus Array<str> = []
+        var disks List<SysDiskItem> = []
+        var gpus List<str> = []
         // Managed Modules 卡:独立 fetch 计数(不经 Modules store,免
         // fire-and-forget Init 的时序竞态;原语与 modules_store 同款)。
         // int 形态:modulesCount() 契约返回 number,生成 TS 直配。
@@ -240,7 +240,7 @@ widget App {
                                                     row (style: "w-full flex flex-row items-center justify-between") {
                                                         row (style: "flex flex-row items-center gap-2") {
                                                             text (text: dsk.drive, style: "text-xs font-semibold text-foreground") {}
-                                                            text (text: dsk.pct + "%", style: "text-xs text-muted-foreground") {}
+                                                            text (text: dsk.pct.to_str() + "%", style: "text-xs text-muted-foreground") {}
                                                         }
                                                         text (text: dsk.free + " / " + dsk.total + " GB free", style: "text-xs text-muted") {}
                                                     }
@@ -254,7 +254,7 @@ widget App {
                                                     // class;vm 轨 ProgressBar 填充色硬编码不吃 class,
                                                     // 属上游缺口(残差台账既有先例)。
                                                     progress (value: dsk.pct, max: 100, style: "w-full h-2",
-                                                              class: dsk.pct > 75 ? "ov-disk-crit" : dsk.pct > 60 ? "ov-disk-warn" : "") {}
+                                                              class: if dsk.pct > 75 { "ov-disk-crit" } else { "" }) {}
                                                 }
                                             }
                                         }
@@ -302,12 +302,12 @@ widget App {
                                             text (text: "Managed Modules", style: "text-sm font-semibold text-foreground") {}
                                         }
                                         row (style: "flex flex-row items-baseline gap-2") {
-                                            text (text: .sys_mod_total, style: "text-2xl font-semibold text-foreground") {}
+                                            text (text: .sys_mod_total.to_str(), style: "text-2xl font-semibold text-foreground") {}
                                             text (text: "modules under management", style: "text-sm text-muted-foreground") {}
                                         }
                                         row (style: "flex flex-row gap-2") {
-                                            text (text: .sys_mod_files + " config files", style: "text-xs bg-primary/10 text-primary rounded-full px-[10px] py-[2px]") {}
-                                            text (text: .sys_mod_coll + " collections", style: "text-xs bg-primary/10 text-primary rounded-full px-[10px] py-[2px]") {}
+                                            text (text: .sys_mod_files.to_str() + " config files", style: "text-xs bg-primary/10 text-primary rounded-full px-[10px] py-[2px]") {}
+                                            text (text: .sys_mod_coll.to_str() + " collections", style: "text-xs bg-primary/10 text-primary rounded-full px-[10px] py-[2px]") {}
                                         }
                                         text (text: "Served by the unified AutoOS config daemon", style: "text-xs text-muted") {}
                                     }
@@ -376,46 +376,26 @@ widget App {
             AutoTerm.Tick()
             if .store.active_kind == "" && .sys_loaded == false {
                 .sys_loaded = true
-                var r = system_info()
-                .sys_host = r.hostname
-                .sys_os_edition = r.os_edition
-                .sys_os_build = r.os_version
-                .sys_kernel = r.kernel
-                .sys_arch = r.arch
-                .sys_cpu = r.cpu
-                .sys_cpu_name = r.cpu_name
-                .sys_cpu_cores = r.cpu_cores
-                var us = r.uptime_s
-                var ud = math.floor(us / 86400)
-                var uh = math.floor((us - ud * 86400) / 3600)
-                var um = math.floor((us - ud * 86400 - uh * 3600) / 60)
-                if ud > 0 {
-                    .sys_uptime = ud + "d " + uh + "h " + um + "m"
+                var r = system_info().await
+                if r.ok {
+                    .sys_host = r.hostname
+                    .sys_os_edition = r.os_edition
+                    .sys_os_build = r.os_version
+                    .sys_kernel = r.kernel
+                    .sys_arch = r.arch
+                    .sys_cpu = r.cpu
+                    .sys_cpu_name = r.cpu_name
+                    .sys_cpu_cores = r.cpu_cores
+                    .sys_uptime = r.uptime
+                    .sys_mem_used = r.mem_used
+                    .sys_mem_dash = r.mem_dash
+                    .sys_mem_display = r.mem_display
+                    .disks = r.disks
+                    .gpus = r.gpus
                 }
-                if ud == 0 && uh > 0 {
-                    .sys_uptime = uh + "h " + um + "m"
-                }
-                if ud == 0 && uh == 0 {
-                    .sys_uptime = um + "m"
-                }
-                var mp = r.memory_used_percent
-                .sys_mem_used = mp
-                var mrest = 100 - mp
-                .sys_mem_dash = mp + " " + mrest
-                .sys_mem_display = r.memory_free_mb + " / " + r.memory_total_mb + " MB free"
-                var dl = []
-                for d in r.disks {
-                    dl.push({ drive: d.drive, pct: d.used_percent, free: d.free_gb, total: d.total_gb })
-                }
-                .disks = dl
-                var gl = []
-                for g in r.gpus {
-                    gl.push(g)
-                }
-                .gpus = gl
-                var mr = fetchModulesRaw()
+                var mr = fetchModulesRaw().await
                 if mr.ok {
-                    var mn = modulesCount(mr.text)
+                    var mn = modulesCount(mr.text).await
                     .sys_mod_total = mn
                     var files = 0
                     var colls = 0
@@ -424,7 +404,7 @@ widget App {
                         if i >= mn {
                             break
                         }
-                        var m = moduleAt(mr.text, i)
+                        var m = moduleAt(mr.text, i).await
                         if m.kind == "file" {
                             files = files + 1
                         }

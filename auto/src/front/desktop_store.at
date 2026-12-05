@@ -15,13 +15,11 @@ use back.api: fetchDesktopCfgSafe, putConfigSafe, editField, cfgField
 // 生效（renderer 每帧读根状态 dark_mode/accent_color）+ config.at 双写
 // （dark_theme/theme_source=manual，宿主 boot 真源；原 cfg_theme 为宿主
 // 不读的幽灵字段——F6 根因）。
-use theme_store: Theme
-
 store DesktopCfg {
     model {
-        var module_id str = "desktop"
-        var loading bool = false
-        var error str = ""
+        var desk_module_id str = "desktop"
+        var desk_loading bool = false
+        var desk_error str = ""
         // 二级导航:dock | notes | appearance | about。PLAN-012 F5：缺省
         // 落「显示」(appearance)——主题/accent 最高频。
         var section str = "appearance"
@@ -67,42 +65,38 @@ store DesktopCfg {
 
     on {
         .Init(id) -> {
-            .module_id = id
-            .loading = true
-            .error = ""
-            let r = fetchDesktopCfgSafe(id)
+            .desk_module_id = id
+            .desk_loading = true
+            .desk_error = ""
+            let r = fetchDesktopCfgSafe(id).await
             if r.ok {
                 .body = r.body
-                // PLAN-012 F6：读侧字段名勘正——daemon body 键 = 宿主
-                // config.at 叶名（dock_position/dark_theme/...），原 cfg_*
-                // 前缀键永不命中（幽灵字段——实机 config.at 里躺着的
-                // cfg_theme/cfg_transparency 即本页旧写污染）。
-                .cfg_dock_position = cfgField(.body, "dock_position")
+                .cfg_dock_position = cfgField(.body, "dock_position").await
                 if .cfg_dock_position == "" {
                     .cfg_dock_position = "bottom"
                 }
-                .cfg_dock_enabled = cfgField(.body, "dock_enabled")
+                .cfg_dock_enabled = cfgField(.body, "dock_enabled").await
                 if .cfg_dock_enabled == "true" {
                     .cfg_dock_enabled = "1"
                 }
                 if .cfg_dock_enabled == "" || .cfg_dock_enabled == "false" {
                     .cfg_dock_enabled = "0"
                 }
-                .cfg_dock_pinned = cfgField(.body, "dock_pinned")
-                .cfg_wallpaper = cfgField(.body, "wallpaper_path")
-                .cfg_wallpapers_dir = cfgField(.body, "wallpapers_dir")
-                .cfg_theme = cfgField(.body, "dark_theme")
+                .cfg_dock_pinned = cfgField(.body, "dock_pinned").await
+                .cfg_wallpaper = cfgField(.body, "wallpaper_path").await
+                .cfg_wallpapers_dir = cfgField(.body, "wallpapers_dir").await
+                .cfg_theme = cfgField(.body, "dark_theme").await
                 if .cfg_theme == "true" {
                     .cfg_theme = "dark"
                 }
                 if .cfg_theme == "" || .cfg_theme == "false" {
                     .cfg_theme = "light"
                 }
-                .cfg_transparency = cfgField(.body, "transparency")
+                .cfg_transparency = cfgField(.body, "transparency").await
                 if .cfg_transparency == "" {
                     .cfg_transparency = "off"
                 }
-                .cfg_notes_enabled = cfgField(.body, "notes_enabled")
+                .cfg_notes_enabled = cfgField(.body, "notes_enabled").await
                 if .cfg_notes_enabled == "true" {
                     .cfg_notes_enabled = "1"
                 }
@@ -110,18 +104,18 @@ store DesktopCfg {
                     .cfg_notes_enabled = "0"
                 }
                 // PLAN-057 T-03：宿主主题策略组读回（缺席 = 未选 = legacy）。
-                .cfg_theme_family = cfgField(.body, "theme_family")
-                .cfg_theme_mode = cfgField(.body, "theme_mode")
-                .cfg_theme_rev = cfgField(.body, "theme_rev")
+                .cfg_theme_family = cfgField(.body, "theme_family").await
+                .cfg_theme_mode = cfgField(.body, "theme_mode").await
+                .cfg_theme_rev = cfgField(.body, "theme_rev").await
                 if .cfg_theme_rev != "" {
                     .policy_rev_label = "rev " + .cfg_theme_rev
                 } else {
                     .policy_rev_label = ""
                 }
             } else {
-                .error = r.error
+                .desk_error = r.error
             }
-            .loading = false
+            .desk_loading = false
         }
 
         .Nav(s) -> {
@@ -129,22 +123,26 @@ store DesktopCfg {
         }
 
         .PickPosition(v) -> {
-            .cfg_dock_position = v
-            .body = editField(.body, "dock_position", v)
-            let r = putConfigSafe(.module_id, .body)
-            if r.ok == false {
-                .error = r.error
+            let next_body = editField(.body, "dock_position", v).await
+            let r = putConfigSafe(.desk_module_id, next_body).await
+            if r.ok {
+                .body = next_body
+                .cfg_dock_position = v
+                .desk_error = ""
+            } else {
+                .desk_error = r.error
             }
         }
 
         .PickEnabled(v) -> {
-            .cfg_dock_enabled = v
-            // 宿主 bool 字段：view "1"/"0" → 写 "true"/"false"（editField
-            // 旧 bool 类型保形；原 cfg_dock_enabled 幽灵键退役）。
-            .body = editField(.body, "dock_enabled", if v == "1" { "true" } else { "false" })
-            let r = putConfigSafe(.module_id, .body)
-            if r.ok == false {
-                .error = r.error
+            let next_body = editField(.body, "dock_enabled", if v == "1" { "true" } else { "false" }).await
+            let r = putConfigSafe(.desk_module_id, next_body).await
+            if r.ok {
+                .body = next_body
+                .cfg_dock_enabled = v
+                .desk_error = ""
+            } else {
+                .desk_error = r.error
             }
         }
 
@@ -154,41 +152,43 @@ store DesktopCfg {
 
         .SavePinned -> {
             if .pinned_draft != "" {
-                .cfg_dock_pinned = .pinned_draft
-                .body = editField(.body, "dock_pinned", .pinned_draft)
-                let r = putConfigSafe(.module_id, .body)
-                if r.ok == false {
-                    .error = r.error
+                let next_body = editField(.body, "dock_pinned", .pinned_draft).await
+                let r = putConfigSafe(.desk_module_id, next_body).await
+                if r.ok {
+                    .body = next_body
+                    .cfg_dock_pinned = .pinned_draft
+                    .pinned_saved = "1"
+                    .desk_error = ""
+                } else {
+                    .desk_error = r.error
                 }
-                .pinned_saved = "1"
             }
         }
 
         .PickNotes(v) -> {
-            .cfg_notes_enabled = v
-            .body = editField(.body, "notes_enabled", if v == "1" { "true" } else { "false" })
-            let r = putConfigSafe(.module_id, .body)
-            if r.ok == false {
-                .error = r.error
+            let next_body = editField(.body, "notes_enabled", if v == "1" { "true" } else { "false" }).await
+            let r = putConfigSafe(.desk_module_id, next_body).await
+            if r.ok {
+                .body = next_body
+                .cfg_notes_enabled = v
+                .desk_error = ""
+            } else {
+                .desk_error = r.error
             }
         }
 
-        // 016:「切换壁纸」按钮 = 请求桌面宿主 wallpaper_pick 组合(os-019
-        // PLAN-019 机制:显示桌面(负一屏) + 壁纸 carousel,点选热应用,关闭
-        // 自动回 origin)。跨进程通道 = config.at 的 wallpaper_request 字段:
-        // 宿主 config 轮询差分臂只认值变化(不清值,config 单写方仍是
-        // daemon/设置面)。故每次点击读文件现值并翻转("1"/"2" 互斥)——
-        // 从现值翻转保证与宿主回写/设置面重启后都恒为变化。
         .RequestWallpaperPick -> {
-            let prev = cfgField(.body, "wallpaper_request")
+            let prev = cfgField(.body, "wallpaper_request").await
             var next = "2"
             if prev == "2" {
                 next = "1"
             }
-            .body = editField(.body, "wallpaper_request", next)
-            let w = putConfigSafe(.module_id, .body)
-            if w.ok == false {
-                .error = w.error
+            let next_body = editField(.body, "wallpaper_request", next).await
+            let w = putConfigSafe(.desk_module_id, next_body).await
+            if w.ok {
+                .body = next_body
+            } else {
+                .desk_error = w.error
             }
         }
 
@@ -198,116 +198,104 @@ store DesktopCfg {
 
         .SaveWallpapersDir -> {
             if .wallpapers_dir_draft != "" {
-                .cfg_wallpapers_dir = .wallpapers_dir_draft
-                .body = editField(.body, "wallpapers_dir", .wallpapers_dir_draft)
-                let r = putConfigSafe(.module_id, .body)
-                if r.ok == false {
-                    .error = r.error
+                let next_body = editField(.body, "wallpapers_dir", .wallpapers_dir_draft).await
+                let r = putConfigSafe(.desk_module_id, next_body).await
+                if r.ok {
+                    .body = next_body
+                    .cfg_wallpapers_dir = .wallpapers_dir_draft
+                    .desk_error = ""
+                } else {
+                    .desk_error = r.error
                 }
             }
         }
 
         .PickTheme(v) -> {
-            .cfg_theme = v
-            // ① 进程内即时生效（renderer 每帧读根状态 dark_mode——
-            // ThemePicker 同链；原 cfg_theme 幽灵键 = F6「切换无效」根因）。
-            Theme.SetMode(v)
-            // ② config.at boot 真源双写：dark_theme（bool 保形）+ 
-            // theme_source=manual（否则宿主 load 按 system 从 OS 重派生
-            // 覆盖——单写 dark_theme 会被回滚）。
-            .body = editField(.body, "dark_theme", if v == "dark" { "true" } else { "false" })
-            .body = editField(.body, "theme_source", "manual")
-            let r = putConfigSafe(.module_id, .body)
-            if r.ok == false {
-                .error = r.error
+            if v == "dark" || v == "light" {
+                var next_body = editField(.body, "dark_theme", if v == "dark" { "true" } else { "false" }).await
+                next_body = editField(next_body, "theme_source", "manual").await
+                let r = putConfigSafe(.desk_module_id, next_body).await
+                if r.ok {
+                    .body = next_body
+                    .cfg_theme = v
+                    .desk_error = ""
+                } else {
+                    .desk_error = r.error
+                }
+            } else {
+                .desk_error = "Invalid theme mode"
             }
         }
 
-        // PLAN-012 F5：accent 五圆点（ThemePicker 同链中转——desktop_page
-        // 视图不做跨 store 绑定，镜像选中态存 .accent）。
         .PickAccent(name) -> {
             .accent = name
-            Theme.SetAccent(name)
         }
 
         .PickTransparency(v) -> {
-            .cfg_transparency = v
-            .body = editField(.body, "transparency", v)
-            let r = putConfigSafe(.module_id, .body)
-            if r.ok == false {
-                .error = r.error
+            let next_body = editField(.body, "transparency", v).await
+            let r = putConfigSafe(.desk_module_id, next_body).await
+            if r.ok {
+                .body = next_body
+                .cfg_transparency = v
+                .desk_error = ""
+            } else {
+                .desk_error = r.error
             }
         }
 
-        // ── auto-os/PLAN-057 T-03：宿主主题策略（053 policy 收敛）──────────
-        // 写侧只写 theme_family/theme_mode 两键，经既有 PUT /api/config/
-        // desktop 链落盘（daemon merge 未触碰字段不丢）；宿主 config 外写
-        // 轮询差分臂按 P041 双路径把变更送**同一提交入口**（stage 校验→
-        // version/digest 回填→原子落盘→publish revision；未知 family/
-        // mode 未声明 → 具名拒绝 + 盘面保旧）。theme_rev 是宿主单调
-        // revision，外部写方不手改（desktop_config.rs 字段契约）。
-        // 合法变更读回 = RefreshPolicy 重拉（含宿主回填后的 rev）；
-        // 拒绝保旧 = 重拉显示旧值（错误面在宿主 shell __theme_status/
-        // __theme_error，os-config 读回保旧即为可见结果）。
         .PickPolicyFamily(v) -> {
+            var next_mode str = .cfg_theme_mode
+            var next_body str = .body
             if v == "" {
-                // 未选 = 清空两键（宿主 parse 空值行读侧丢弃 = family None
-                // = legacy 链原样，行为与升级前逐字节一致）。
-                .cfg_theme_family = ""
-                .cfg_theme_mode = ""
-                .body = editField(.body, "theme_family", "")
-                .body = editField(.body, "theme_mode", "")
+                next_mode = ""
+                next_body = editField(next_body, "theme_family", "").await
+                next_body = editField(next_body, "theme_mode", "").await
             } else {
-                .cfg_theme_family = v
-                // mode 缺席时补默认 dark（family 候选要求 mode 被声明）；
-                // 已有 mode（light/dark/system）保持用户选择。
-                if .cfg_theme_mode != "light" && .cfg_theme_mode != "dark" && .cfg_theme_mode != "system" {
-                    .cfg_theme_mode = "dark"
+                if next_mode != "light" && next_mode != "dark" && next_mode != "system" {
+                    next_mode = "dark"
                 }
-                .body = editField(.body, "theme_family", v)
-                .body = editField(.body, "theme_mode", .cfg_theme_mode)
+                next_body = editField(next_body, "theme_family", v).await
+                next_body = editField(next_body, "theme_mode", next_mode).await
             }
-            let r = putConfigSafe(.module_id, .body)
-            if r.ok == false {
-                .error = r.error
+            let r = putConfigSafe(.desk_module_id, next_body).await
+            if r.ok {
+                .desk_error = ""
+                .RefreshPolicy()
+            } else {
+                .desk_error = r.error
             }
-            .RefreshPolicy()
         }
 
         .PickPolicyMode(v) -> {
-            // family 未选时 mode 键不动（stage 对 family None 候选整读
-            // no-op——写 mode 无消费方，UI 侧禁用）。
             if .cfg_theme_family != "" {
-                .cfg_theme_mode = v
-                .body = editField(.body, "theme_mode", v)
-                let r = putConfigSafe(.module_id, .body)
-                if r.ok == false {
-                    .error = r.error
+                let next_body = editField(.body, "theme_mode", v).await
+                let r = putConfigSafe(.desk_module_id, next_body).await
+                if r.ok {
+                    .desk_error = ""
+                    .RefreshPolicy()
+                } else {
+                    .desk_error = r.error
                 }
-                .RefreshPolicy()
             }
         }
 
         .RefreshPolicy -> {
-            // 重拉单源：宿主提交入口异步消费外写（轮询周期量级），读回
-            // 反映宿主校验/回填/拒绝保旧后的盘面真值（rev 变化 = 已提交
-            // 采纳；值回退 = 候选被拒保旧）。
-            .loading = true
-            let r = fetchDesktopCfgSafe(.module_id)
+            .desk_loading = true
+            let r = fetchDesktopCfgSafe(.desk_module_id).await
             if r.ok {
                 .body = r.body
-                .cfg_theme_family = cfgField(.body, "theme_family")
-                .cfg_theme_mode = cfgField(.body, "theme_mode")
-                .cfg_theme_rev = cfgField(.body, "theme_rev")
+                .cfg_theme_family = cfgField(.body, "theme_family").await
+                .cfg_theme_mode = cfgField(.body, "theme_mode").await
+                .cfg_theme_rev = cfgField(.body, "theme_rev").await
                 if .cfg_theme_rev != "" {
                     .policy_rev_label = "rev " + .cfg_theme_rev
                 } else {
                     .policy_rev_label = ""
                 }
             } else {
-                .error = r.error
+                .desk_error = r.error
             }
-            .loading = false
+            .desk_loading = false
         }
     }
 }

@@ -40,8 +40,8 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
         ApplyEntry(str, str),
         TagAdd(str),
         TagRemove(str, str),
-        MsToggle(str, str, bool),
-        Toggle(str, bool),
+        MsToggle(str, str, str),
+        Toggle(str, str),
         TableCell(str, int, str, str),
         TableRowAdd(str),
         TableRowRemove(str, int),
@@ -64,7 +64,7 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
                     input (placeholder: "Filter…", value: .store.name_filter, style: "filter-input") {
                         oninput: .SetFilter
                     }
-                    if read_only == false {
+                    if .read_only == false {
                         button (text: "+", style: "btn icon bg-background border border-border rounded px-[10px] py-1 text-base text-foreground h-auto") {
                             onclick: .ToggleCreate
                         }
@@ -101,7 +101,7 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
                                 text (text: "No match.") {}
                             }
                         }
-                        if read_only == false {
+                        if .read_only == false {
                             button (text: "Load", style: "btn small list-load") {
                                 onclick: .Load
                             }
@@ -137,24 +137,24 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
                 }
             }
             section (style: "detail-pane gap-[0px]") {
-                if .store.selected_name == nil {
-                    if .store.error != "" {
+                if .store.selected_name == "" {
+                    if .store.coll_error != "" {
                         div (style: "state-msg error") {
-                            text (text: "✗ " + .store.error) {}
+                            text (text: "✗ " + .store.coll_error) {}
                         }
                     }
-                    if .store.error == "" {
+                    if .store.coll_error == "" {
                         div (style: "state-msg") {
                             text (text: "Select an entity from the left, or create a new one.") {}
                         }
                     }
                 }
-                if .store.selected_name != nil && .store.loading {
+                if .store.selected_name != "" && .store.coll_loading {
                     div (style: "state-msg") {
                         text (text: "Loading…") {}
                     }
                 }
-                if .store.selected_name != nil && .store.loading == false {
+                if .store.selected_name != "" && .store.coll_loading == false {
                     div (style: "toolbar gap-[0px]") {
                         div (style: "meta gap-[0px]") {
                             span (style: "mono", text: .store.selected_name) {}
@@ -166,7 +166,7 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
                             }
                         }
                         div (style: "actions gap-[0px]") {
-                            if read_only == false && .store.is_read_only == false {
+                            if .read_only == false && .store.is_read_only == false {
                                 button (text: "Reload", style: "btn bg-background border border-border rounded px-[14px] py-[5px] text-xs text-foreground h-auto", disabled: .store.saving) {
                                     onclick: .Reload
                                 }
@@ -209,9 +209,9 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
                             }
                         }
                     }
-                    if .store.error != "" {
+                    if .store.coll_error != "" {
                         div (style: "state-msg error") {
-                            text (text: "✗ " + .store.error) {}
+                            text (text: "✗ " + .store.coll_error) {}
                         }
                     }
                     if .store.is_read_only {
@@ -262,21 +262,22 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
                                                                     td {
                                                                         if c.kind == "select" {
                                                                             select (value: r[c.name], style: "cell-select") {
-                                                                                onchange: .TableCell(e.key, ri, c.name, $event.target.value)
                                                                                 for o in c.options {
-                                                                                    option (value: o.value, text: o.label) {}
+                                                                                    option (value: o.value, text: o.label) {
+                                                                                        onclick: .TableCell(e.key, ri, c.name, o.value)
+                                                                                    }
                                                                                 }
                                                                                 option (value: r[c.name], text: r[c.name]) {}
                                                                             }
                                                                         }
                                                                         if c.kind == "number" {
                                                                             input (value: r[c.name], "type": "number", style: "cell-input") {
-                                                                                onchange: .TableCell(e.key, ri, c.name, $event.target.value)
+                                                                                oninput: .TableCell(e.key, ri, c.name, $event)
                                                                             }
                                                                         }
                                                                         if c.kind != "select" && c.kind != "number" {
                                                                             input (value: r[c.name], "type": "text", style: "cell-input") {
-                                                                                onchange: .TableCell(e.key, ri, c.name, $event.target.value)
+                                                                                oninput: .TableCell(e.key, ri, c.name, $event)
                                                                             }
                                                                         }
                                                                     }
@@ -308,7 +309,7 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
                                 }
                                             label (style: "toggle gap-[0px]") {
                                                 input ("type": "checkbox", checked: e.value == "true") {
-                                                    onchange: .Toggle(e.key, $event.target.checked)
+                                                    onclick: .Toggle(e.key, if e.value == "true" { "false" } else { "true" })
                                                 }
                                                 span (style: "toggle-track") {
                                                     span (style: "toggle-thumb") {}
@@ -330,8 +331,7 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
                                     text (text: e.label) {}
                                 }
                                             input ("type": "number", value: e.value, style: "input") {
-                                                oninput: .Draft
-                                                onchange: .ApplyEntry(e.key, $event.target.value)
+                                                oninput: .ApplyEntry(e.key, $event)
                                             }
                                         }
                                     }
@@ -343,14 +343,12 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
                                             div (style: "secret gap-[0px]") {
                                                 if .pw_show {
                                                     input (value: e.value, "type": "text", placeholder: "(not set)", style: "input pw text-foreground h-auto") {
-                                                        oninput: .Draft
-                                                        onchange: .ApplyEntry(e.key, $event.target.value)
+                                                        oninput: .ApplyEntry(e.key, $event)
                                                     }
                                                 }
                                                 if .pw_show == false {
                                                     input (value: e.value, "type": "password", placeholder: "(not set)", style: "input pw text-foreground h-auto") {
-                                                        oninput: .Draft
-                                                        onchange: .ApplyEntry(e.key, $event.target.value)
+                                                        oninput: .ApplyEntry(e.key, $event)
                                                     }
                                                 }
                                                 button (style: "reveal bg-background border border-border rounded px-2 py-1 text-sm text-foreground h-auto", text: "👁") {
@@ -365,8 +363,7 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
                                     text (text: e.label) {}
                                 }
                                             input (value: e.value, "type": "text", placeholder: "(empty)", style: "input text-foreground h-auto") {
-                                                oninput: .Draft
-                                                onchange: .ApplyEntry(e.key, $event.target.value)
+                                                oninput: .ApplyEntry(e.key, $event)
                                             }
                                         }
                                     }
@@ -377,9 +374,10 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
                                 }
                                             if e.options.len() > 0 {
                                                 select (value: e.value, style: "input") {
-                                                    onchange: .ApplyEntry(e.key, $event.target.value)
                                                     for o in e.options {
-                                                        option (value: o.value, text: o.label) {}
+                                                        option (value: o.value, text: o.label) {
+                                                            onclick: .ApplyEntry(e.key, o.value)
+                                                        }
                                                     }
                                                     if e.has_current {
                                                         option (value: e.value, text: e.value + " (current)") {}
@@ -389,8 +387,7 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
                                             if e.options.len() == 0 {
                                                 div (style: "fallback-text gap-[0px]") {
                                                     input (value: e.value, "type": "text", placeholder: "(not set)", style: "input text-foreground h-auto") {
-                                                        oninput: .Draft
-                                                        onchange: .ApplyEntry(e.key, $event.target.value)
+                                                        oninput: .ApplyEntry(e.key, $event)
                                                     }
                                                     span (style: "fallback-hint", text: "no options available (e.g. builtin-only) — type freely") {}
                                                 }
@@ -427,7 +424,7 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
                                                 for oi, o in e.options {
                                                     label (style: "ms-item") {
                                                         input ("type": "checkbox", checked: e.ms_checked[oi]) {
-                                                            onchange: .MsToggle(e.key, o.value, $event.target.checked)
+                                                            onclick: .MsToggle(e.key, o.value, if e.ms_checked[oi] { "false" } else { "true" })
                                                         }
                                                         text (text: o.label) {}
                                                     }
@@ -526,7 +523,7 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
             .pw_show = .pw_show == false
         }
         .ApplyEntry(k, v) -> {
-            store.FieldEdited({ path: k, value: v })
+            store.FieldEdited(k, v)
             .draft = ""
         }
 
@@ -542,16 +539,16 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
         }
 
         .MsToggle(k, v, on) -> {
-            if on {
+            if on == "true" {
                 store.TagField(k, v)
             }
-            if on == false {
+            if on == "false" {
                 store.TagRemove(k, v)
             }
         }
 
         .TableCell(k, ri, col, v) -> {
-            let nb = setCellText(.store.body_text, k, ri, col, v)
+            let nb = setCellText(.store.body_text, k, ri, col, v).await
             store.SetBodyText(nb)
             // PLAN-034: cell edits (incl. the models provider select) must
             // enable Save — the emit-only path left .store.dirty false, so a
@@ -560,23 +557,23 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
         }
 
         .TableRowAdd(k) -> {
-            let nb = tableAddRowText(.store.body_text, k)
+            let nb = tableAddRowText(.store.body_text, k).await
             store.SetBodyText(nb)
             store.MarkDirty()
         }
 
         .TableRowRemove(k, ri) -> {
-            let nb = tableRemoveRowText(.store.body_text, k, ri)
+            let nb = tableRemoveRowText(.store.body_text, k, ri).await
             store.SetBodyText(nb)
             store.MarkDirty()
         }
 
         .Toggle(k, on) -> {
             var nv = "false"
-            if on {
+            if on == "true" {
                 nv = "true"
             }
-            store.FieldEdited({ path: k, value: nv })
+            store.FieldEdited(k, nv)
         }
     }
 }

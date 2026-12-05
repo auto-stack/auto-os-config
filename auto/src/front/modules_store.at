@@ -22,12 +22,12 @@ use desktop_store: DesktopCfg
 
 store Modules {
     model {
-        var modules Array<str> = []
+        var modules = []
         // [{ id, label, members: [module...] }] — derived on load
-        var groups Array<str> = []
-        var standalone Array<str> = []
-        var expanded Array<str> = []
-        var active_id ?str = None
+        var groups = []
+        var standalone = []
+        var expanded = []
+        var active_id str = ""
         // "file" | "collection" | "custom" | "" (no selection)
         var active_kind str = ""
         // Plan 551 T4:活动模块的插件自定义 UI 声明——view_name 非空 =
@@ -49,8 +49,8 @@ store Modules {
         // in). Entries: {id, icon, name, description}; groups additionally
         // {label, open, members}.
         var search str = ""
-        var view_standalone Array<str> = []
-        var view_groups Array<str> = []
+        var view_standalone = []
+        var view_groups = []
         var has_results bool = true
     }
 
@@ -60,37 +60,37 @@ store Modules {
         .Init -> {
             .loading = true
             .error = ""
-            var r = fetchModulesRaw()
+            var r = fetchModulesRaw().await
             if r.ok {
                 .raw = r.text
                 var mods = []
-                let n = modulesCount(r.text)
+                let n = modulesCount(r.text).await
                 var i = 0
                 loop {
                     if i >= n {
                         break
                     }
-                    let m = moduleAt(r.text, i)
+                    let m = moduleAt(r.text, i).await
                     mods.push({ id: m.id, kind: m.kind, name: m.name, icon: m.icon, description: m.description, group: m.group, format: m.format, view_name: m.view_name, widgets: m.widgets })
                     i = i + 1
                 }
                 .modules = mods
                 var grps = []
-                let gc = groupCount(r.text)
+                let gc = groupCount(r.text).await
                 var gi = 0
                 loop {
                     if gi >= gc {
                         break
                     }
-                    let g = groupAt(r.text, gi)
+                    let g = groupAt(r.text, gi).await
                     var members = []
-                    let mc = groupMemberCount(r.text, gi)
+                    let mc = groupMemberCount(r.text, gi).await
                     var mi = 0
                     loop {
                         if mi >= mc {
                             break
                         }
-                        let mm = groupMemberAt(r.text, gi, mi)
+                        let mm = groupMemberAt(r.text, gi, mi).await
                         members.push({ id: mm.id, kind: mm.kind, name: mm.name, icon: mm.icon, description: mm.description, group: mm.group, format: mm.format, view_name: mm.view_name, widgets: mm.widgets })
                         mi = mi + 1
                     }
@@ -99,20 +99,20 @@ store Modules {
                 }
                 .groups = grps
                 var sa = []
-                let sc = standaloneCount(r.text)
+                let sc = standaloneCount(r.text).await
                 var si = 0
                 loop {
                     if si >= sc {
                         break
                     }
-                    let sm = standaloneAt(r.text, si)
+                    let sm = standaloneAt(r.text, si).await
                     sa.push({ id: sm.id, kind: sm.kind, name: sm.name, icon: sm.icon, description: sm.description, group: sm.group, format: sm.format, view_name: sm.view_name, widgets: sm.widgets })
                     si = si + 1
                 }
                 .standalone = sa
                 // seed: first group expanded by default (whole-replace, D5)
-                if groupCount(r.text) > 0 {
-                    let g0 = groupAt(r.text, 0)
+                if groupCount(r.text).await > 0 {
+                    let g0 = groupAt(r.text, 0).await
                     var has = false
                     for x in .expanded {
                         if x == g0.id {
@@ -130,17 +130,24 @@ store Modules {
                 }
                 // Deep-link: #module-id auto-selects when valid (vm: hash is
                 // always "" so this branch skips naturally).
-                var h = getHash()
+                var h = getHash().await
                 if h != "" {
-                    let hit = .modules.find(x => x.id == h)
-                    if hit != None {
-                        .active_id = hit.id
-                        .active_kind = hit.kind
-                        .active_view_name = hit.view_name
-                        .active_widgets = hit.widgets
-                        .read_only = hit.format == "frontmatter-md"
-                        .title = hit.name
-                        var gid = groupOfModule(.raw, h)
+                    var hit_idx int = -1
+                    var hi int = 0
+                    while hi < .modules.len() {
+                        if .modules[hi].id == h {
+                            hit_idx = hi
+                        }
+                        hi = hi + 1
+                    }
+                    if hit_idx >= 0 {
+                        .active_id = .modules[hit_idx].id
+                        .active_kind = .modules[hit_idx].kind
+                        .active_view_name = .modules[hit_idx].view_name
+                        .active_widgets = .modules[hit_idx].widgets
+                        .read_only = .modules[hit_idx].format == "frontmatter-md"
+                        .title = .modules[hit_idx].name
+                        var gid = groupOfModule(.raw, h).await
                         if gid != "" {
                             var has2 = false
                             for x in .expanded {
@@ -175,7 +182,7 @@ store Modules {
                         if first.view_name == "desktop_page" {
                             DesktopCfg.Init(first.id)
                         }
-                        var gid0 = groupOfModule(.raw, first.id)
+                        var gid0 = groupOfModule(.raw, first.id).await
                         if gid0 != "" {
                             var has3 = false
                             for x in .expanded {
@@ -268,7 +275,7 @@ store Modules {
 
         // Plan 011 T12:回到系统概要首页(清选中态;概要页即 active_kind == "")。
         .Overview -> {
-            .active_id = None
+            .active_id = ""
             .active_kind = ""
             .active_view_name = ""
             .active_widgets = "{}"
@@ -335,29 +342,28 @@ store Modules {
         }
 
         .Select(id) -> {
-            let hit = .modules.find(x => x.id == id)
-            if hit != None {
-                .active_id = hit.id
-                .active_kind = hit.kind
-                .read_only = hit.format == "frontmatter-md"
-                .title = hit.name
-                // Plan 551 T4:插件自定义 UI 声明随选中态装载(app.at 按
-                // active_view_name 分发命名视图)。
-                .active_view_name = hit.view_name
-                .active_widgets = hit.widgets
-                // plan010 R10（复审退回项）: read_only 集合在 vm 无任何加载入口
-                // （无 Load 按钮 + 子 widget 无 auto-Init，列表永远空）。Select
-                // 命中集合时预载 Collection store——CollectionBrowser 实例重建
-                // 即有数据。vue 端幂等（mount Init 再 Init 同 id，覆盖无害）。
-                if hit.kind == "collection" {
-                    Collection.Init(hit.id)
+            var hit_idx int = -1
+            var hi int = 0
+            while hi < .modules.len() {
+                if .modules[hi].id == id {
+                    hit_idx = hi
                 }
-                // Plan 551 T4:同 Collection 先例——自定义视图无 auto-Init,
-                // Select 命中即预载(vue 端幂等)。
-                if hit.view_name == "desktop_page" {
-                    DesktopCfg.Init(hit.id)
+                hi = hi + 1
+            }
+            if hit_idx >= 0 {
+                .active_id = .modules[hit_idx].id
+                .active_kind = .modules[hit_idx].kind
+                .read_only = .modules[hit_idx].format == "frontmatter-md"
+                .title = .modules[hit_idx].name
+                .active_view_name = .modules[hit_idx].view_name
+                .active_widgets = .modules[hit_idx].widgets
+                if .active_kind == "collection" {
+                    Collection.Init(.active_id)
                 }
-                var gid = groupOfModule(.raw, id)
+                if .active_view_name == "desktop_page" {
+                    DesktopCfg.Init(.active_id)
+                }
+                var gid = groupOfModule(.raw, id).await
                 if gid != "" {
                     var has = false
                     for x in .expanded {

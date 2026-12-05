@@ -37,13 +37,13 @@ widget ConfigEditor(module_id: str, widgets: str) {
         ConfirmSaveNo,
         Draft(str),
         NameDraft(str),
-        Apply(map, str),
-        TagAdd(map),
-        TagRemove(map, str),
-        Toggle(map, str),
-        TableCell(map, int, str, str),
-        TableRowAdd(map),
-        TableRowRemove(map, int),
+        Apply(str, str),
+        TagAdd(str),
+        TagRemove(str, str),
+        Toggle(str, str),
+        TableCell(str, int, str, str),
+        TableRowAdd(str),
+        TableRowRemove(str, int),
         PwToggle,
         ToggleAddBlock,
         AddBlock,
@@ -55,7 +55,7 @@ widget ConfigEditor(module_id: str, widgets: str) {
     model {
         var wallpapers_dir str = ""
         var body str = ""
-        var entries Array<str> = []
+        var entries = []
         var loading bool = false
         var error str = ""
         var dirty bool = false
@@ -209,40 +209,37 @@ widget ConfigEditor(module_id: str, widgets: str) {
                                         row (style: "toggle flex flex-row items-center rounded-lg bg-muted p-[3px] gap-[3px] w-fit") {
                                             if e.is_on {
                                                 button (style: "toggle-on h-7 px-3 text-xs font-medium rounded-md bg-primary text-primary-foreground border-0", text: "开") {
-                                                    onclick: .Toggle(e, "true")
+                                                    onclick: .Toggle(e.key, "true")
                                                 }
                                                 button (style: "toggle-off h-7 px-3 text-xs rounded-md text-muted-foreground border-0", text: "关") {
-                                                    onclick: .Toggle(e, "false")
+                                                    onclick: .Toggle(e.key, "false")
                                                 }
                                             }
                                             if e.is_on == false {
                                                 button (style: "toggle-on h-7 px-3 text-xs rounded-md text-muted-foreground border-0", text: "开") {
-                                                    onclick: .Toggle(e, "true")
+                                                    onclick: .Toggle(e.key, "true")
                                                 }
                                                 button (style: "toggle-off h-7 px-3 text-xs font-medium rounded-md bg-primary text-primary-foreground border-0", text: "关") {
-                                                    onclick: .Toggle(e, "false")
+                                                    onclick: .Toggle(e.key, "false")
                                                 }
                                             }
                                         }
                                     }
                                     if e.kind == "number" {
                                         input ("type": "number", value: e.value, style: "input flex-1 h-8 px-2 text-sm text-foreground bg-background border border-border rounded-md") {
-                                            oninput: .Draft
-                                            onchange: .Apply(e, $event.target.value)
+                                            oninput: .Apply(e.key, $event)
                                         }
                                     }
                                     if e.kind == "password" {
                                         div (style: "secret flex flex-row items-center gap-[8px] flex-1") {
                                             if .pw_show {
                                                 input (value: e.value, "type": "text", placeholder: "(not set)", style: "input pw flex-1 h-8 px-2 text-sm text-foreground bg-background border border-border rounded-md") {
-                                                    oninput: .Draft
-                                                    onchange: .Apply(e, $event.target.value)
+                                                    oninput: .Apply(e.key, $event)
                                                 }
                                             }
                                             if .pw_show == false {
                                                 input (value: e.value, "type": "password", placeholder: "(not set)", style: "input pw flex-1 h-8 px-2 text-sm text-foreground bg-background border border-border rounded-md") {
-                                                    oninput: .Draft
-                                                    onchange: .Apply(e, $event.target.value)
+                                                    oninput: .Apply(e.key, $event)
                                                 }
                                             }
                                             button (style: "reveal h-8 px-2 text-xs rounded-md bg-muted text-muted-foreground border-0", text: "👁") {
@@ -252,8 +249,7 @@ widget ConfigEditor(module_id: str, widgets: str) {
                                     }
                                     if e.kind == "text" {
                                         input (value: e.value, "type": "text", placeholder: "(empty)", style: "input flex-1 h-8 px-2 text-sm text-foreground bg-background border border-border rounded-md") {
-                                            oninput: .Draft
-                                            onchange: .Apply(e, $event.target.value)
+                                            oninput: .Apply(e.key, $event)
                                         }
                                     }
                                     // OS-015:016 意图落地——有候选=分段按钮组(vm 轨
@@ -266,18 +262,18 @@ widget ConfigEditor(module_id: str, widgets: str) {
                                                 for o in e.options {
                                                     if o.value == e.value {
                                                         button (style: "h-7 px-3 text-xs font-medium rounded-md bg-primary text-primary-foreground border-0", text: o.label) {
-                                                            onclick: .Apply(e, o.value)
+                                                            onclick: .Apply(e.key, o.value)
                                                         }
                                                     }
                                                     if o.value != e.value {
                                                         button (style: "h-7 px-3 text-xs rounded-md text-muted-foreground border-0 hover:bg-background", text: o.label) {
-                                                            onclick: .Apply(e, o.value)
+                                                            onclick: .Apply(e.key, o.value)
                                                         }
                                                     }
                                                 }
                                                 if e.has_current == false && e.value != "" {
                                                     button (style: "h-7 px-3 text-xs font-medium rounded-md bg-primary text-primary-foreground border-0", text: e.value + " (current)") {
-                                                        onclick: .Apply(e, e.value)
+                                                        onclick: .Apply(e.key, e.value)
                                                     }
                                                 }
                                             }
@@ -285,8 +281,7 @@ widget ConfigEditor(module_id: str, widgets: str) {
                                         if e.options.len() == 0 {
                                             div (style: "fallback-text flex flex-col gap-[4px] flex-1") {
                                                 input (value: e.value, "type": "text", placeholder: "(not set)", style: "input flex-1 h-8 px-2 text-sm text-foreground bg-background border border-border rounded-md") {
-                                                    oninput: .Draft
-                                                    onchange: .Apply(e, $event.target.value)
+                                                    oninput: .Apply(e.key, $event)
                                                 }
                                                 span (style: "fallback-hint text-xs text-muted-foreground", text: "no options available (e.g. builtin-only) — type freely") {}
                                             }
@@ -298,13 +293,13 @@ widget ConfigEditor(module_id: str, widgets: str) {
                                                 span (style: "tag") {
                                                     text (text: t) {}
                                                     button (text: "×", style: "tag-x") {
-                                                        onclick: .TagRemove(e, t)
+                                                        onclick: .TagRemove(e.key, t)
                                                     }
                                                 }
                                             }
                                             input (value: "", "type": "text", placeholder: "add…", style: "tag-input flex-1 h-7 px-2 text-xs text-foreground bg-background border border-border rounded-md") {
                                                 oninput: .Draft
-                                                onkeydown.enter: .TagAdd(e)
+                                                onkeydown.enter: .TagAdd(e.key)
                                             }
                                         }
                                     }
@@ -339,27 +334,28 @@ widget ConfigEditor(module_id: str, widgets: str) {
                                                         if c.kind == "select" {
                                                             if c.options.len() > 0 {
                                                                 select (value: r[c.name], style: "cell-select") {
-                                                                    onchange: .TableCell(e, ri, c.name, $event.target.value)
                                                                     for o in c.options {
-                                                                        option (value: o.value, text: o.label) {}
+                                                                        option (value: o.value, text: o.label) {
+                                                                            onclick: .TableCell(e.key, ri, c.name, o.value)
+                                                                        }
                                                                     }
                                                                     option (value: r[c.name], text: r[c.name]) {}
                                                                 }
                                                             }
                                                             if c.options.len() == 0 {
                                                                 input (value: r[c.name], "type": "text", style: "w-40 h-8 px-2 text-xs text-foreground bg-background border border-border rounded-md") {
-                                                                    onchange: .TableCell(e, ri, c.name, $event.target.value)
+                                                                    oninput: .TableCell(e.key, ri, c.name, $event)
                                                                 }
                                                             }
                                                         }
                                                         if c.kind != "select" {
                                                             input (value: r[c.name], "type": "text", style: "w-40 h-8 px-2 text-xs text-foreground bg-background border border-border rounded-md") {
-                                                                onchange: .TableCell(e, ri, c.name, $event.target.value)
+                                                                oninput: .TableCell(e.key, ri, c.name, $event)
                                                             }
                                                         }
                                                     }
                                                     button (text: "×", style: "h-7 px-2 text-xs rounded-md bg-muted text-muted-foreground border-0") {
-                                                        onclick: .TableRowRemove(e, ri)
+                                                        onclick: .TableRowRemove(e.key, ri)
                                                     }
                                                 }
                                             }
@@ -368,7 +364,7 @@ widget ConfigEditor(module_id: str, widgets: str) {
                                             }
                                             row (style: "flex flex-row") {
                                                 button (text: "+ Row", style: "add-row h-7 px-3 text-xs rounded-md bg-muted text-muted-foreground border-0") {
-                                                    onclick: .TableRowAdd(e)
+                                                    onclick: .TableRowAdd(e.key)
                                                 }
                                             }
                                         }
@@ -386,31 +382,32 @@ widget ConfigEditor(module_id: str, widgets: str) {
         .Init -> {
             .loading = true
             .error = ""
-            var r = fetchConfigSafe(.module_id)
+            var r = fetchConfigSafe(.module_id).await
             if r.ok {
                 .body = r.value
-                .wallpapers_dir = cfgField(.body, "cfg_wallpapers_dir")
-                .meta_file = metaFile(r.meta)
+                .wallpapers_dir = cfgField(.body, "cfg_wallpapers_dir").await
+                .meta_file = metaFile(r.meta).await
                 .dirty = false
                 .loaded_once = true
                 .status = "loaded"
-                let w = warmEnumsText(.body, .module_id)
+                let w = warmEnumsText(.body, .module_id).await
                 var es = []
-                let n = entriesCount(.body)
+                let n = entriesCount(.body).await
                 var i = 0
                 loop {
                     if i >= n {
                         break
                     }
-                    es.push(entryAtW(.body, i, .module_id, .widgets))
-                    if entryAtW(.body, i, .module_id, .widgets).kind == "subform" {
-                        let sc = subCount(entryAtW(.body, i, .module_id, .widgets).frag)
+                    let ent = json.parse(entryAtW(.body, i, .module_id, .widgets).await)
+                    es.push(ent)
+                    if ent.kind == "subform" {
+                        let sc = subCount(ent.frag).await
                         var j = 0
                         loop {
                             if j >= sc {
                                 break
                             }
-                            es.push(subAt(.body, entryAtW(.body, i, .module_id, .widgets).key, j, .module_id))
+                            es.push(json.parse(subAt(.body, ent.key, j, .module_id).await))
                             j = j + 1
                         }
                     }
@@ -428,31 +425,32 @@ widget ConfigEditor(module_id: str, widgets: str) {
         .Load -> {
             .loading = true
             .error = ""
-            var r = fetchConfigSafe(.module_id)
+            var r = fetchConfigSafe(.module_id).await
             if r.ok {
                 .body = r.value
-                .wallpapers_dir = cfgField(.body, "cfg_wallpapers_dir")
-                .meta_file = metaFile(r.meta)
+                .wallpapers_dir = cfgField(.body, "cfg_wallpapers_dir").await
+                .meta_file = metaFile(r.meta).await
                 .dirty = false
                 .loaded_once = true
                 .status = "loaded"
-                let w = warmEnumsText(.body, .module_id)
+                let w = warmEnumsText(.body, .module_id).await
                 var es = []
-                let n = entriesCount(.body)
+                let n = entriesCount(.body).await
                 var i = 0
                 loop {
                     if i >= n {
                         break
                     }
-                    es.push(entryAtW(.body, i, .module_id, .widgets))
-                    if entryAtW(.body, i, .module_id, .widgets).kind == "subform" {
-                        let sc = subCount(entryAtW(.body, i, .module_id, .widgets).frag)
+                    let ent = json.parse(entryAtW(.body, i, .module_id, .widgets).await)
+                    es.push(ent)
+                    if ent.kind == "subform" {
+                        let sc = subCount(ent.frag).await
                         var j = 0
                         loop {
                             if j >= sc {
                                 break
                             }
-                            es.push(subAt(.body, entryAtW(.body, i, .module_id, .widgets).key, j, .module_id))
+                            es.push(json.parse(subAt(.body, ent.key, j, .module_id).await))
                             j = j + 1
                         }
                     }
@@ -479,25 +477,26 @@ widget ConfigEditor(module_id: str, widgets: str) {
             .pw_show = .pw_show == false
         }
 
-        .Toggle(e, v str) -> {
-            .body = editField(.body, e.key, v)
+        .Toggle(ek, v str) -> {
+            .body = editField(.body, ek, v).await
             .dirty = true
             var es = []
-            let n = entriesCount(.body)
+            let n = entriesCount(.body).await
             var i = 0
             loop {
                 if i >= n {
                     break
                 }
-                es.push(entryAtW(.body, i, .module_id, .widgets))
-                if entryAtW(.body, i, .module_id, .widgets).kind == "subform" {
-                    let sc = subCount(entryAtW(.body, i, .module_id, .widgets).frag)
+                let ent = json.parse(entryAtW(.body, i, .module_id, .widgets).await)
+                es.push(ent)
+                if ent.kind == "subform" {
+                    let sc = subCount(ent.frag).await
                     var j = 0
                     loop {
                         if j >= sc {
                             break
                         }
-                        es.push(subAt(.body, entryAtW(.body, i, .module_id, .widgets).key, j, .module_id))
+                        es.push(json.parse(subAt(.body, ent.key, j, .module_id).await))
                         j = j + 1
                     }
                 }
@@ -507,25 +506,26 @@ widget ConfigEditor(module_id: str, widgets: str) {
             .draft = ""
         }
 
-        .Apply(e, v) -> {
-            .body = editField(.body, e.key, v)
+        .Apply(ek, v) -> {
+            .body = editField(.body, ek, v).await
                 .dirty = true
                 var es = []
-                let n = entriesCount(.body)
+                let n = entriesCount(.body).await
                 var i = 0
                 loop {
                     if i >= n {
                         break
                     }
-                    es.push(entryAtW(.body, i, .module_id, .widgets))
-                    if entryAtW(.body, i, .module_id, .widgets).kind == "subform" {
-                        let sc = subCount(entryAtW(.body, i, .module_id, .widgets).frag)
+                    let ent = json.parse(entryAtW(.body, i, .module_id, .widgets).await)
+                    es.push(ent)
+                    if ent.kind == "subform" {
+                        let sc = subCount(ent.frag).await
                         var j = 0
                         loop {
                             if j >= sc {
                                 break
                             }
-                            es.push(subAt(.body, entryAtW(.body, i, .module_id, .widgets).key, j, .module_id))
+                            es.push(json.parse(subAt(.body, ent.key, j, .module_id).await))
                             j = j + 1
                         }
                     }
@@ -535,26 +535,27 @@ widget ConfigEditor(module_id: str, widgets: str) {
                 .draft = ""
         }
 
-        .TagAdd(e) -> {
+        .TagAdd(ek) -> {
             if .draft != "" {
-                .body = editTagField(.body, e.key, .draft, "")
+                .body = editTagField(.body, ek, .draft, "").await
                 .dirty = true
                 var es = []
-                let n = entriesCount(.body)
+                let n = entriesCount(.body).await
                 var i = 0
                 loop {
                     if i >= n {
                         break
                     }
-                    es.push(entryAtW(.body, i, .module_id, .widgets))
-                    if entryAtW(.body, i, .module_id, .widgets).kind == "subform" {
-                        let sc = subCount(entryAtW(.body, i, .module_id, .widgets).frag)
+                    let ent = json.parse(entryAtW(.body, i, .module_id, .widgets).await)
+                    es.push(ent)
+                    if ent.kind == "subform" {
+                        let sc = subCount(ent.frag).await
                         var j = 0
                         loop {
                             if j >= sc {
                                 break
                             }
-                            es.push(subAt(.body, entryAtW(.body, i, .module_id, .widgets).key, j, .module_id))
+                            es.push(json.parse(subAt(.body, ent.key, j, .module_id).await))
                             j = j + 1
                         }
                     }
@@ -565,25 +566,26 @@ widget ConfigEditor(module_id: str, widgets: str) {
             }
         }
 
-        .TagRemove(e, t) -> {
-            .body = editTagField(.body, e.key, "", t)
+        .TagRemove(ek, t) -> {
+            .body = editTagField(.body, ek, "", t).await
             .dirty = true
             var es = []
-            let n = entriesCount(.body)
+            let n = entriesCount(.body).await
             var i = 0
             loop {
                 if i >= n {
                     break
                 }
-                es.push(entryAtW(.body, i, .module_id, .widgets))
-                if entryAtW(.body, i, .module_id, .widgets).kind == "subform" {
-                    let sc = subCount(entryAtW(.body, i, .module_id, .widgets).frag)
+                let ent = json.parse(entryAtW(.body, i, .module_id, .widgets).await)
+                es.push(ent)
+                if ent.kind == "subform" {
+                    let sc = subCount(ent.frag).await
                     var j = 0
                     loop {
                         if j >= sc {
                             break
                         }
-                        es.push(subAt(.body, entryAtW(.body, i, .module_id, .widgets).key, j, .module_id))
+                        es.push(json.parse(subAt(.body, ent.key, j, .module_id).await))
                         j = j + 1
                     }
                 }
@@ -593,25 +595,26 @@ widget ConfigEditor(module_id: str, widgets: str) {
             .draft = ""
         }
 
-        .TableCell(e, ri, col, v) -> {
-            .body = setCellText(.body, e.key, ri, col, v)
+        .TableCell(ek, ri, col, v) -> {
+            .body = setCellText(.body, ek, ri, col, v).await
             .dirty = true
             var es = []
-            let n = entriesCount(.body)
+            let n = entriesCount(.body).await
             var i = 0
             loop {
                 if i >= n {
                     break
                 }
-                es.push(entryAtW(.body, i, .module_id, .widgets))
-                if entryAtW(.body, i, .module_id, .widgets).kind == "subform" {
-                    let sc = subCount(entryAtW(.body, i, .module_id, .widgets).frag)
+                let ent = json.parse(entryAtW(.body, i, .module_id, .widgets).await)
+                es.push(ent)
+                if ent.kind == "subform" {
+                    let sc = subCount(ent.frag).await
                     var j = 0
                     loop {
                         if j >= sc {
                             break
                         }
-                        es.push(subAt(.body, entryAtW(.body, i, .module_id, .widgets).key, j, .module_id))
+                        es.push(json.parse(subAt(.body, ent.key, j, .module_id).await))
                         j = j + 1
                     }
                 }
@@ -621,25 +624,26 @@ widget ConfigEditor(module_id: str, widgets: str) {
             .draft = ""
         }
 
-        .TableRowAdd(e) -> {
-            .body = tableAddRowText(.body, e.key)
+        .TableRowAdd(ek) -> {
+            .body = tableAddRowText(.body, ek).await
             .dirty = true
             var es = []
-            let n = entriesCount(.body)
+            let n = entriesCount(.body).await
             var i = 0
             loop {
                 if i >= n {
                     break
                 }
-                es.push(entryAtW(.body, i, .module_id, .widgets))
-                if entryAtW(.body, i, .module_id, .widgets).kind == "subform" {
-                    let sc = subCount(entryAtW(.body, i, .module_id, .widgets).frag)
+                let ent = json.parse(entryAtW(.body, i, .module_id, .widgets).await)
+                es.push(ent)
+                if ent.kind == "subform" {
+                    let sc = subCount(ent.frag).await
                     var j = 0
                     loop {
                         if j >= sc {
                             break
                         }
-                        es.push(subAt(.body, entryAtW(.body, i, .module_id, .widgets).key, j, .module_id))
+                        es.push(json.parse(subAt(.body, ent.key, j, .module_id).await))
                         j = j + 1
                     }
                 }
@@ -649,25 +653,26 @@ widget ConfigEditor(module_id: str, widgets: str) {
             .draft = ""
         }
 
-        .TableRowRemove(e, ri) -> {
-            .body = tableRemoveRowText(.body, e.key, ri)
+        .TableRowRemove(ek, ri) -> {
+            .body = tableRemoveRowText(.body, ek, ri).await
             .dirty = true
             var es = []
-            let n = entriesCount(.body)
+            let n = entriesCount(.body).await
             var i = 0
             loop {
                 if i >= n {
                     break
                 }
-                es.push(entryAtW(.body, i, .module_id, .widgets))
-                if entryAtW(.body, i, .module_id, .widgets).kind == "subform" {
-                    let sc = subCount(entryAtW(.body, i, .module_id, .widgets).frag)
+                let ent = json.parse(entryAtW(.body, i, .module_id, .widgets).await)
+                es.push(ent)
+                if ent.kind == "subform" {
+                    let sc = subCount(ent.frag).await
                     var j = 0
                     loop {
                         if j >= sc {
                             break
                         }
-                        es.push(subAt(.body, entryAtW(.body, i, .module_id, .widgets).key, j, .module_id))
+                        es.push(json.parse(subAt(.body, ent.key, j, .module_id).await))
                         j = j + 1
                     }
                 }
@@ -682,7 +687,7 @@ widget ConfigEditor(module_id: str, widgets: str) {
                 if .save_acked {
                     .saving = true
                     .status = "saving…"
-                    var r = putConfigSafe(.module_id, .body)
+                    var r = putConfigSafe(.module_id, .body).await
                     if r.ok {
                         .dirty = false
                         .status = "saved ✓"
@@ -704,7 +709,7 @@ widget ConfigEditor(module_id: str, widgets: str) {
             .save_acked = true
             .saving = true
             .status = "saving…"
-            var r = putConfigSafe(.module_id, .body)
+            var r = putConfigSafe(.module_id, .body).await
             if r.ok {
                 .dirty = false
                 .status = "saved ✓"
@@ -728,31 +733,32 @@ widget ConfigEditor(module_id: str, widgets: str) {
         .AddBlock -> {
             var name = .new_block_name.trim()
             if name != "" {
-                if bodyHasText(.body, name) {
+                if bodyHasText(.body, name).await {
                     .block_error = "\"" + name + "\" already exists in this config"
                 }
-                if bodyHasText(.body, name) == false {
-                    .body = addBlockText(.body, name)
+                if bodyHasText(.body, name).await == false {
+                    .body = addBlockText(.body, name).await
                     .dirty = true
                     .new_block_name = ""
                     .adding_block = false
                     .block_error = ""
                     var es = []
-                    let n = entriesCount(.body)
+                    let n = entriesCount(.body).await
                     var i = 0
                     loop {
                         if i >= n {
                             break
                         }
-                        es.push(entryAtW(.body, i, .module_id, .widgets))
-                        if entryAtW(.body, i, .module_id, .widgets).kind == "subform" {
-                            let sc = subCount(entryAtW(.body, i, .module_id, .widgets).frag)
+                        let ent = json.parse(entryAtW(.body, i, .module_id, .widgets).await)
+                        es.push(ent)
+                        if ent.kind == "subform" {
+                            let sc = subCount(ent.frag).await
                             var j = 0
                             loop {
                                 if j >= sc {
                                     break
                                 }
-                                es.push(subAt(.body, entryAtW(.body, i, .module_id, .widgets).key, j, .module_id))
+                                es.push(json.parse(subAt(.body, ent.key, j, .module_id).await))
                                 j = j + 1
                             }
                         }
@@ -775,31 +781,32 @@ widget ConfigEditor(module_id: str, widgets: str) {
         }
 
         .ConfirmDeleteYes -> {
-            var r = deleteBlockSafe(.module_id, .confirm_del)
+            var r = deleteBlockSafe(.module_id, .confirm_del).await
             .confirm_del = ""
             if r.ok {
                 .block_error = ""
-                var q = fetchConfigSafe(.module_id)
+                var q = fetchConfigSafe(.module_id).await
                 if q.ok {
                     .body = q.value
-                    .meta_file = metaFile(q.meta)
+                    .meta_file = metaFile(q.meta).await
                     .dirty = false
                     var es = []
-                    let n = entriesCount(.body)
+                    let n = entriesCount(.body).await
                     var i = 0
                     loop {
                         if i >= n {
                             break
                         }
-                        es.push(entryAtW(.body, i, .module_id, .widgets))
-                        if entryAtW(.body, i, .module_id, .widgets).kind == "subform" {
-                            let sc = subCount(entryAtW(.body, i, .module_id, .widgets).frag)
+                        let ent = json.parse(entryAtW(.body, i, .module_id, .widgets).await)
+                        es.push(ent)
+                        if ent.kind == "subform" {
+                            let sc = subCount(ent.frag).await
                             var j = 0
                             loop {
                                 if j >= sc {
                                     break
                                 }
-                                es.push(subAt(.body, entryAtW(.body, i, .module_id, .widgets).key, j, .module_id))
+                                es.push(json.parse(subAt(.body, ent.key, j, .module_id).await))
                                 j = j + 1
                             }
                         }

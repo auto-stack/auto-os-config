@@ -98,7 +98,31 @@ pub fn get_config_json(id: &str) -> Result<serde_json::Value, String> {
 
 /// `PUT /api/config/:module_id`(body `{ "value": <body> }`):merge 进当前
 /// AST 后序列化写盘(.bak 先行)。响应 `{ok, file, note}`。
+fn validate_desktop_config_value(value: &serde_json::Value) -> Result<(), String> {
+    let Some(obj) = value.as_object() else {
+        return Ok(());
+    };
+    let checks: &[(&str, &[&str])] = &[
+        ("dock_position", &["bottom", "top"]),
+        ("transparency", &["off", "low", "high"]),
+        ("theme_family", &["", "Auto", "Solarized"]),
+        ("theme_mode", &["", "light", "dark", "system"]),
+        ("theme_source", &["", "manual", "system"]),
+    ];
+    for (key, allowed) in checks {
+        if let Some(raw) = obj.get(*key).and_then(|v| v.as_str()) {
+            if !allowed.contains(&raw) {
+                return Err(format!("invalid value for `{key}`: `{raw}`"));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn put_config_json(id: &str, value: &serde_json::Value) -> Result<serde_json::Value, String> {
+    if id == "desktop" {
+        validate_desktop_config_value(value)?;
+    }
     // PLAN-044：read→merge→write 整段 RMW 在 `<target>.lock` 内完成
     // （桌面宿主 save() 与本端点同一把锁，交错不再互相冲字段）。
     let (path, _rel) = file_module_path(id)?;
