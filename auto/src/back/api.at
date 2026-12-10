@@ -506,7 +506,7 @@ pub fn tableColsOf(frag str, module_id str) []dynamic {
         } else {
             let ks = json.keys(row)
             for k in ks {
-                let kn = unquote(k)
+                let kn = k
                 var seen = false
                 for c in cols {
                     if c.name == kn {
@@ -814,7 +814,7 @@ fn set_obj_field(obj str, key str, frag str) str {
     var first = true
     var wrote = false
     for k in ks {
-        let ku = unquote(k)
+        let ku = k
         if first == false {
             out = out + ","
         }
@@ -842,7 +842,7 @@ pub fn remove_obj_field(obj str, key str) str {
     var out = "{"
     var first = true
     for k in ks {
-        let ku = unquote(k)
+        let ku = k
         if ku != key {
             if first == false {
                 out = out + ","
@@ -1430,8 +1430,11 @@ pub fn entryAtW(body str, i int, module_id str, widgets_text str) str {
 }
 
 fn entryAtImpl(body str, i int, module_id str, widgets_text str) dynamic {
-    // 446 撤绕行（VG11/D5 修）：键列可直接 get_at 索引——原手写计数扫描已删。
-    let ku = unquote(json.get_at(json.keys(body), i))
+    let keys = json.keys(body)
+    var ku str = ""
+    if i >= 0 && i < keys.len() {
+        ku = keys[i]
+    }
     let frag = json.get(body, ku)
     // css-era configEntries：顶层字段的 provider 上下文 = 全局 default_provider
     // （default_model 据此成为 self-models 枚举下拉/空选项回退）。
@@ -1551,7 +1554,7 @@ fn subAtObj(body str, head str, j int, module_id str) dynamic {
     var j2 = 0
     for k in ks {
         if j2 == j {
-            ku = unquote(k)
+            ku = k
         }
         j2 = j2 + 1
     }
@@ -1631,26 +1634,22 @@ pub fn termSpawn(cols int, rows int) int {
 
 #[api(method = "POST", path = "/api/termFree")]
 pub fn termFree(handle int) bool {
-    Term.engine_free(handle)
-    return true
+    return Term.engine_free(handle)
 }
 
 #[api(method = "POST", path = "/api/termWriteLine")]
 pub fn termWriteLine(handle int, text str) bool {
-    Term.engine_write_line(handle, text)
-    return true
+    return Term.engine_write_line(handle, text)
 }
 
 #[api(method = "POST", path = "/api/termInterrupt")]
 pub fn termInterrupt(handle int) bool {
-    Term.engine_interrupt(handle)
-    return true
+    return Term.engine_interrupt(handle) != -1
 }
 
 #[api(method = "POST", path = "/api/termResize")]
 pub fn termResize(handle int, cols int, rows int) bool {
-    Term.engine_resize(handle, cols, rows)
-    return true
+    return Term.engine_resize(handle, cols, rows)
 }
 
 pub type TermRowsRes {
