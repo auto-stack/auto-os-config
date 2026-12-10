@@ -67,7 +67,7 @@ pub extern "Rust" fn auto_backend_register(reg: Arc<dyn BackendRegistry>) -> Res
         Arc::new(|args| {
             let args: serde_json::Value =
                 serde_json::from_str(args).map_err(|error| error.to_string())?;
-            let config = fetch_config_safe_payload(s(&args, "id"));
+            let config = fetch_config_safe_payload(args["id"].as_str().unwrap_or_default());
             let payload = if config["ok"] == true {
                 serde_json::json!({ "ok": true, "error": "", "body": config["value"].to_string() })
             } else {
@@ -82,8 +82,10 @@ pub extern "Rust" fn auto_backend_register(reg: Arc<dyn BackendRegistry>) -> Res
             let args: serde_json::Value =
                 serde_json::from_str(args).map_err(|error| error.to_string())?;
             let body: serde_json::Value =
-                serde_json::from_str(s(&args, "body")).unwrap_or_default();
-            let field = body.get(s(&args, "key")).map_or_else(String::new, ToString::to_string);
+                serde_json::from_str(args["body"].as_str().unwrap_or_default()).unwrap_or_default();
+            let field = body
+                .get(args["key"].as_str().unwrap_or_default())
+                .map_or_else(String::new, ToString::to_string);
             let value = field
                 .strip_prefix('"')
                 .and_then(|field| field.strip_suffix('"'))
