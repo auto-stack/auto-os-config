@@ -66,9 +66,9 @@ fn file_module_path(id: &str) -> Result<(std::path::PathBuf, String), String> {
 fn write_file_module_inner(path: &std::path::Path, new_content: &str) -> Result<(), String> {
     if let Ok(old) = std::fs::read(path) {
         let bak = std::path::PathBuf::from(format!("{}.bak", path.display()));
-        let _ = auto_lang::state_file::atomic_write(&bak, &old);
+        let _ = auto_host_runtime::state_file::atomic_write(&bak, &old);
     }
-    auto_lang::state_file::atomic_write(path, new_content.as_bytes())
+    auto_host_runtime::state_file::atomic_write(path, new_content.as_bytes())
         .map_err(|e| format!("write failed: {e}"))
 }
 
@@ -77,7 +77,7 @@ fn write_file_module_inner(path: &std::path::Path, new_content: &str) -> Result<
 /// auto-lang `state_file::with_lock`）。
 fn write_file_module(id: &str, new_content: &str) -> Result<String, String> {
     let (path, rel) = file_module_path(id)?;
-    auto_lang::state_file::with_lock(&path, auto_lang::state_file::LOCK_TIMEOUT, || {
+    auto_host_runtime::state_file::with_lock(&path, auto_host_runtime::state_file::LOCK_TIMEOUT, || {
         write_file_module_inner(&path, new_content)
     })
     .into_inner()?;
@@ -126,9 +126,9 @@ pub fn put_config_json(id: &str, value: &serde_json::Value) -> Result<serde_json
     // PLAN-044：read→merge→write 整段 RMW 在 `<target>.lock` 内完成
     // （桌面宿主 save() 与本端点同一把锁，交错不再互相冲字段）。
     let (path, _rel) = file_module_path(id)?;
-    let written = auto_lang::state_file::with_lock(
+    let written = auto_host_runtime::state_file::with_lock(
         &path,
-        auto_lang::state_file::LOCK_TIMEOUT,
+        auto_host_runtime::state_file::LOCK_TIMEOUT,
         || -> Result<String, String> {
             let (content, root, file) = read_file_module(id)?;
             let new_source =
@@ -149,9 +149,9 @@ pub fn put_config_json(id: &str, value: &serde_json::Value) -> Result<serde_json
 pub fn delete_block_json(id: &str, name: &str) -> Result<serde_json::Value, String> {
     // PLAN-044：read→merge→write 整段 RMW 锁内完成（同 put_config_json）。
     let (path, _rel) = file_module_path(id)?;
-    let written = auto_lang::state_file::with_lock(
+    let written = auto_host_runtime::state_file::with_lock(
         &path,
-        auto_lang::state_file::LOCK_TIMEOUT,
+        auto_host_runtime::state_file::LOCK_TIMEOUT,
         || -> Result<String, String> {
             let (content, root, file) = read_file_module(id)?;
             let new_source = project::delete_child_node(&content, &root, name).map_err(

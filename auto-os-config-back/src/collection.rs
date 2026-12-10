@@ -221,7 +221,7 @@ pub fn create_entity_json(module_id: &str, name: &str) -> Result<JsonValue, Coll
         name = name,
     );
     // PLAN-044 T-05：新建同样原子替换（写中崩溃不留半截实体文件）
-    auto_lang::state_file::atomic_write(&entity_path, template.as_bytes())
+    auto_host_runtime::state_file::atomic_write(&entity_path, template.as_bytes())
         .map_err(|e| CollectionError::Internal(format!("write: {e}")))?;
     Ok(json!({ "ok": true, "name": name }))
 }
@@ -251,9 +251,9 @@ pub fn put_entity_json(
 
     // PLAN-044：read→merge→bak→write 整段 RMW 在 `<entity>.lock` 互斥下
     // 原子完成（锁路径约定单源 = auto-lang `state_file` 模块头）。
-    auto_lang::state_file::with_lock(
+    auto_host_runtime::state_file::with_lock(
         &entity_path,
-        auto_lang::state_file::LOCK_TIMEOUT,
+        auto_host_runtime::state_file::LOCK_TIMEOUT,
         || -> Result<(), CollectionError> {
             let content = std::fs::read_to_string(&entity_path).map_err(|_| {
                 CollectionError::NotFound(format!("entity '{name}' not found"))
@@ -263,8 +263,8 @@ pub fn put_entity_json(
 
             // .bak of the entity（原子拷贝），then write（原子替换）。
             let bak = std::path::PathBuf::from(format!("{}.bak", entity_path.display()));
-            let _ = auto_lang::state_file::atomic_write(&bak, content.as_bytes());
-            auto_lang::state_file::atomic_write(&entity_path, new_source.as_bytes())
+            let _ = auto_host_runtime::state_file::atomic_write(&bak, content.as_bytes());
+            auto_host_runtime::state_file::atomic_write(&entity_path, new_source.as_bytes())
                 .map_err(|e| CollectionError::Internal(format!("write: {e}")))?;
 
             // Sidecar (e.g. soul.md) — write or clear.
@@ -273,7 +273,7 @@ pub fn put_entity_json(
                 match sidecar {
                     Some(text) if !text.trim().is_empty() => {
                         let _ =
-                            auto_lang::state_file::atomic_write(&sidecar_path, text.as_bytes());
+                            auto_host_runtime::state_file::atomic_write(&sidecar_path, text.as_bytes());
                     }
                     _ => {
                         // Empty sidecar → remove the file if it exists.

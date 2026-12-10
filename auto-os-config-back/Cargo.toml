@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 description = "AutoOS os-config external back (Plan 011) — #[api] contract (api.at) + Plan 061 cdylib bridge + axum server"
 
-# Plan 061: lib 编译为 cdylib,宿主(auto run -r vm merged)经
+# Plan 061: lib 编译为 cdylib,桌面宿主经
 # backend_abi::load_backend_cdylib 装载;库名 = pac.at `name` 规整
 # ('-'→'_') = auto_os_config_back.dll。
 [lib]
@@ -18,8 +18,8 @@ name = "auto-os-config-back-server"
 path = "src/main.rs"
 
 [dependencies]
-# Plan 061 ABI(backend_abi)出自 auto-lang;同源同工具链(extern "Rust" 约束)。
-auto-lang = { path = "../../auto-lang/crates/auto-lang" }
+# Plan 061 ABI 与状态文件操作由同源的桌面宿主运行库提供。
+auto-host-runtime = { path = "../../auto-lang/crates/auto-host-runtime" }
 # T4:registry 移植依赖(auto-atom 解析 .at registry;同 backend/ daemon 依赖)。
 auto-atom = { path = "../../auto-lang/crates/auto-atom" }
 auto-val = { path = "../../auto-lang/crates/auto-val", features = ["serde"] }

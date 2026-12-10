@@ -10,7 +10,9 @@
 //!   `≠0/未设`(形态 b,默认):注册 hello / config_probe 的 Rust 实现,
 //!      #[api] 裸调用改写 auto.host.call → 本 cdylib(musk 442 同款桥)。
 
-use auto_lang::vm::backend_abi::{BackendHostCallFn, BackendRegistry, BACKEND_ABI_VERSION};
+use auto_host_runtime::host_runtime::backend_abi::{
+    BackendHostCallFn, BackendRegistry, BACKEND_ABI_VERSION,
+};
 use std::sync::Arc;
 
 pub mod collection;
