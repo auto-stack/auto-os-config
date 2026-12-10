@@ -1628,8 +1628,8 @@ pub fn bodyHasText(body str, name str) bool {
 /// DELETE /api/config/:id/blocks/:name (mirrors api.ts deleteBlockSafe).
 #[api(method = "POST", path = "/api/deleteBlockSafe")]
 pub fn deleteBlockSafe(id str, name str) OpRes {
-    let del = http.delete(daemon_base() + "/api/config/" + id + "/blocks/" + name, "")
-    if is_transport_error(del) {
+    let res = http.delete(daemon_base() + "/api/config/" + id + "/blocks/" + name)
+    if res.status() != 200 {
         return OpRes { ok: false, error: "Delete request failed" }
     }
     return OpRes { ok: true, error: "" }
