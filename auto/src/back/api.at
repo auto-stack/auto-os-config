@@ -254,16 +254,7 @@ fn is_transport_error(t str) bool {
     if ttype != "object" {
         return false
     }
-    let ks = json.keys(t)
-    if ks.len() != 1 {
-        return false
-    }
-    for k in ks {
-        if k == "error" {
-            return true
-        }
-    }
-    return false
+    return json.len(t) == 1 && json.has_key(json.parse(t), "error")
 }
 
 // ─── string helpers ─────────────────────────────────────────────────────────
@@ -1419,13 +1410,10 @@ pub fn entriesCount(body str) int {
 /// Does a JSON object fragment contain top-level key `name`?
 /// (bodyHasText 的片段版；is_provider 判定用——css-era `is_provider: 'kind' in value`)
 pub fn fragHasKey(frag str, name str) bool {
-    let ks = json.keys(frag)
-    for k in ks {
-        if unquote(k) == name {
-            return true
-        }
+    if json.type_of(frag) != "object" {
+        return false
     }
-    return false
+    return json.has_key(json.parse(frag), name)
 }
 
 /// entryAt with full descriptor (flat): k/ckind/label/display/frag/is_table/ek/ew/ep/url
@@ -1616,13 +1604,7 @@ pub fn addBlockText(body str, name str) str {
 /// Does the top level already contain `name`?
 #[api(method = "POST", path = "/api/bodyHasText")]
 pub fn bodyHasText(body str, name str) bool {
-    let ks = json.keys(body)
-    for k in ks {
-        if unquote(k) == name {
-            return true
-        }
-    }
-    return false
+    return fragHasKey(body, name)
 }
 
 /// DELETE /api/config/:id/blocks/:name (mirrors api.ts deleteBlockSafe).
