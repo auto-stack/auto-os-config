@@ -463,6 +463,113 @@ modules {
 }
 "#;
 
+pub(crate) fn register_module_queries(
+    registry: &dyn auto_host_runtime::host_runtime::backend_abi::BackendRegistry,
+) {
+    use serde_json::json;
+    use std::sync::Arc;
+
+    type Query = fn(&ModuleRows, &serde_json::Value) -> serde_json::Value;
+    let queries: [(&str, Query); 9] = [
+        ("modulesCount", |rows, _| json!(rows.0.len())),
+        ("moduleAt", |rows, args| {
+            module_item(rows.0.get(query_index(args, "i")), "")
+        }),
+        ("groupCount", |rows, _| json!(rows.groups().len())),
+        ("groupAt", |rows, args| {
+            let label = rows.group_at(query_index(args, "gi"));
+            json!({ "id": group_id(label), "label": label })
+        }),
+        ("groupMemberCount", |rows, args| {
+            json!(rows.members(rows.group_at(query_index(args, "gi"))).count())
+        }),
+        ("groupMemberAt", |rows, args| {
+            let label = rows.group_at(query_index(args, "gi"));
+            module_item(rows.members(label).nth(query_index(args, "mi")), "{}")
+        }),
+        ("standaloneCount", |rows, _| json!(rows.members("").count())),
+        ("standaloneAt", |rows, args| {
+            module_item(rows.members("").nth(query_index(args, "si")), "{}")
+        }),
+        ("groupOfModule", |rows, args| {
+            let id = text_field(args, "id");
+            let label = rows
+                .groups()
+                .into_iter()
+                .find(|label| rows.members(label).any(|row| text_field(row, "id") == id))
+                .unwrap_or_default();
+            json!(group_id(label))
+        }),
+    ];
+    for (name, query) in queries {
+        registry.host_call(
+            name,
+            Arc::new(move |body| {
+                let args = serde_json::from_str(body).map_err(|error| error.to_string())?;
+                let rows = ModuleRows(
+                    serde_json::from_str(text_field(&args, "text")).unwrap_or_default(),
+                );
+                Ok(query(&rows, &args).to_string())
+            }),
+        );
+    }
+    registry.host_call("getHash", Arc::new(|_| Ok(json!("").to_string())));
+}
+
+struct ModuleRows(Vec<serde_json::Value>);
+
+impl ModuleRows {
+    fn groups(&self) -> Vec<&str> {
+        let mut seen = std::collections::HashSet::new();
+        self.0
+            .iter()
+            .map(|row| text_field(row, "group"))
+            .filter(|label| !label.is_empty() && seen.insert(*label))
+            .collect()
+    }
+
+    fn group_at(&self, index: usize) -> &str {
+        self.groups().get(index).copied().unwrap_or_default()
+    }
+
+    fn members<'a>(&'a self, label: &'a str) -> impl Iterator<Item = &'a serde_json::Value> + 'a {
+        self.0
+            .iter()
+            .filter(move |row| text_field(row, "group") == label)
+    }
+}
+
+fn text_field<'a>(value: &'a serde_json::Value, name: &str) -> &'a str {
+    value.get(name).and_then(serde_json::Value::as_str).unwrap_or_default()
+}
+
+fn query_index(value: &serde_json::Value, name: &str) -> usize {
+    value
+        .get(name)
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|index| usize::try_from(index).ok())
+        .unwrap_or(usize::MAX)
+}
+
+fn group_id(label: &str) -> String {
+    label.to_lowercase().replace(' ', "-")
+}
+
+fn module_item(entry: Option<&serde_json::Value>, missing_widgets: &str) -> serde_json::Value {
+    let entry = entry.unwrap_or(&serde_json::Value::Null);
+    serde_json::json!({
+        "id": text_field(entry, "id"),
+        "kind": text_field(entry, "kind"),
+        "name": text_field(entry, "name"),
+        "icon": text_field(entry, "icon"),
+        "description": text_field(entry, "description"),
+        "group": text_field(entry, "group"),
+        "format": text_field(entry, "format"),
+        "view_name": text_field(entry, "view"),
+        "widgets": entry.get("widgets").map_or_else(|| missing_widgets.to_owned(), ToString::to_string),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

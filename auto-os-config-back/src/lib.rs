@@ -52,6 +52,7 @@ pub extern "Rust" fn auto_backend_register(reg: Arc<dyn BackendRegistry>) -> Res
     // 数组文本;失败 fail-soft(ok:false,VG 传输错误形状),不炸 handler。
     let modules: BackendHostCallFn = Arc::new(|_args: &str| Ok(fetch_modules_raw_payload().to_string()));
     reg.host_call("fetchModulesRaw", modules);
+    registry::register_module_queries(reg.as_ref());
 
     // T5:config get/put/delete-block(Shape A)。参数以 {"p":...} JSON 入。
     let fetch_cfg: BackendHostCallFn = Arc::new(|args: &str| {
