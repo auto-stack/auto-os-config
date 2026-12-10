@@ -239,10 +239,10 @@ pub fn loadEnum(url str) []any {
 /// vue 端由 api.ts warmEnums 在 Init 时预热 enumCache 后同步读缓存。
 
 /// select 条目的选项列表（非 select 或无枚举 → []）。
-fn selectOptionsOf(spec any, module_id str) []any {
+fn selectOptionsOf(field_spec any, module_id str) []any {
     var out = []
-    if spec.kind == "select" {
-        out = loadEnum(enumUrlOfEk(spec.ek, spec.ew, module_id, spec.ep))
+    if field_spec.kind == "select" {
+        out = loadEnum(enumUrlOfEk(field_spec.ek, field_spec.ew, module_id, field_spec.ep))
     }
     return out
 }
@@ -317,14 +317,14 @@ pub fn tableColsOf(frag str, module_id str) []any {
                 }
                 if seen == false {
                     let sample = json.get(row, kn)
-                    let spec = inferField(kn, sample, module_id, "")
-                    var kind = spec.kind
-                    if spec.kind == "table" || spec.kind == "subform" {
+                    let field_spec = inferField(kn, sample, module_id, "")
+                    var kind = field_spec.kind
+                    if field_spec.kind == "table" || field_spec.kind == "subform" {
                         kind = "text"
                     }
                     var opts = []
-                    if spec.ek != "" {
-                        opts = loadEnum(enumUrlOfEk(spec.ek, spec.ew, module_id, spec.ep))
+                    if field_spec.ek != "" {
+                        opts = loadEnum(enumUrlOfEk(field_spec.ek, field_spec.ew, module_id, field_spec.ep))
                     }
                     cols.push({ name: kn, kind: kind, options: opts })
                 }
@@ -686,11 +686,11 @@ fn is_object_array(frag str) bool {
 
 
 fn infer_column(key str, frag str, module_id str) any {
-    let spec = inferField(key, frag, module_id, "")
-    if spec.kind == "table" || spec.kind == "subform" {
-        return { key: key, kind: "text", label: spec.label }
+    let field_spec = inferField(key, frag, module_id, "")
+    if field_spec.kind == "table" || field_spec.kind == "subform" {
+        return { key: key, kind: "text", label: field_spec.label }
     }
-    return spec
+    return field_spec
 }
 
 
@@ -1089,12 +1089,12 @@ fn entryAtImpl(body str, i int, module_id str, widgets_text str) any {
     if json.type_of(dp) == "string" {
         prov = unquote(dp)
     }
-    let spec = inferField(ku, frag, module_id, prov)
-    let opts = selectOptionsOf(spec, module_id)
+    let field_spec = inferField(ku, frag, module_id, prov)
+    let opts = selectOptionsOf(field_spec, module_id)
     // Plan 559 W6: field→widget override — declared widget name wins over
     // the inferred kind; `widget` carries the raw declaration ("").
     let w = widgetFor(widgets_text, ku)
-    var kind = spec.kind
+    var kind = field_spec.kind
     if w != "" {
         kind = w
     }
@@ -1102,22 +1102,22 @@ fn entryAtImpl(body str, i int, module_id str, widgets_text str) any {
         key: ku,
         kind: kind,
         widget: w,
-        label: spec.label,
+        label: field_spec.label,
         value: displayOf(frag),
         frag: frag,
         is_table: is_object_array(frag),
-        ek: spec.ek,
-        ew: spec.ew,
-        ep: spec.ep,
-        url: enumUrlOfEk(spec.ek, spec.ew, module_id, spec.ep),
+        ek: field_spec.ek,
+        ew: field_spec.ew,
+        ep: field_spec.ep,
+        url: enumUrlOfEk(field_spec.ek, field_spec.ew, module_id, field_spec.ep),
         depth: 0,
         is_on: displayOf(frag) == "true",
-        is_provider: spec.kind == "subform" && fragHasKey(frag, "kind"),
+        is_provider: field_spec.kind == "subform" && fragHasKey(frag, "kind"),
         box_class: "field-row flex flex-row items-start gap-[12px] py-2",
         options: opts,
         has_current: optionValuesHave(opts, displayOf(frag)),
         items: stringItemsOf(frag),
-        ms_checked: msCheckedOf(stringItemsOf(frag), selectOptionsOf(spec, module_id)),
+        ms_checked: msCheckedOf(stringItemsOf(frag), selectOptionsOf(field_spec, module_id)),
         t_cols: tableColsOf(frag, module_id),
         t_rows: [],
     }
@@ -1201,8 +1201,8 @@ pub fn subAt(body str, head str, j int, module_id str) any {
         j2 = j2 + 1
     }
     let frag = json.get(sub, ku)
-    let spec = inferField(ku, frag, module_id, head)
-    let opts = selectOptionsOf(spec, module_id)
+    let field_spec = inferField(ku, frag, module_id, head)
+    let opts = selectOptionsOf(field_spec, module_id)
     var bc = "subform-cont flex flex-row items-start gap-[12px] px-[14px] py-2"
     if j == 0 {
         bc = bc + " first"
@@ -1212,19 +1212,19 @@ pub fn subAt(body str, head str, j int, module_id str) any {
     }
     return {
         key: head + "." + ku,
-        kind: spec.kind,
-        label: spec.label,
+        kind: field_spec.kind,
+        label: field_spec.label,
         value: displayOf(frag),
         frag: frag,
         is_table: is_object_array(frag),
-        url: enumUrlOfEk(spec.ek, spec.ew, module_id, head),
+        url: enumUrlOfEk(field_spec.ek, field_spec.ew, module_id, head),
         depth: 1,
         is_on: displayOf(frag) == "true",
         box_class: bc,
         options: opts,
         has_current: optionValuesHave(opts, displayOf(frag)),
         items: stringItemsOf(frag),
-        ms_checked: msCheckedOf(stringItemsOf(frag), selectOptionsOf(spec, module_id)),
+        ms_checked: msCheckedOf(stringItemsOf(frag), selectOptionsOf(field_spec, module_id)),
         t_cols: tableColsOf(frag, module_id),
         t_rows: [],
     }
