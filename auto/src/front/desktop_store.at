@@ -68,35 +68,35 @@ store DesktopCfg {
             .desk_module_id = id
             .desk_loading = true
             .desk_error = ""
-            let r = fetchDesktopCfgSafe(id).await
+            let r = fetchDesktopCfgSafe(id).wait
             if r.ok {
                 .body = r.body
-                .cfg_dock_position = cfgField(.body, "dock_position").await
+                .cfg_dock_position = cfgField(.body, "dock_position").wait
                 if .cfg_dock_position == "" {
                     .cfg_dock_position = "bottom"
                 }
-                .cfg_dock_enabled = cfgField(.body, "dock_enabled").await
+                .cfg_dock_enabled = cfgField(.body, "dock_enabled").wait
                 if .cfg_dock_enabled == "true" {
                     .cfg_dock_enabled = "1"
                 }
                 if .cfg_dock_enabled == "" || .cfg_dock_enabled == "false" {
                     .cfg_dock_enabled = "0"
                 }
-                .cfg_dock_pinned = cfgField(.body, "dock_pinned").await
-                .cfg_wallpaper = cfgField(.body, "wallpaper_path").await
-                .cfg_wallpapers_dir = cfgField(.body, "wallpapers_dir").await
-                .cfg_theme = cfgField(.body, "dark_theme").await
+                .cfg_dock_pinned = cfgField(.body, "dock_pinned").wait
+                .cfg_wallpaper = cfgField(.body, "wallpaper_path").wait
+                .cfg_wallpapers_dir = cfgField(.body, "wallpapers_dir").wait
+                .cfg_theme = cfgField(.body, "dark_theme").wait
                 if .cfg_theme == "true" {
                     .cfg_theme = "dark"
                 }
                 if .cfg_theme == "" || .cfg_theme == "false" {
                     .cfg_theme = "light"
                 }
-                .cfg_transparency = cfgField(.body, "transparency").await
+                .cfg_transparency = cfgField(.body, "transparency").wait
                 if .cfg_transparency == "" {
                     .cfg_transparency = "off"
                 }
-                .cfg_notes_enabled = cfgField(.body, "notes_enabled").await
+                .cfg_notes_enabled = cfgField(.body, "notes_enabled").wait
                 if .cfg_notes_enabled == "true" {
                     .cfg_notes_enabled = "1"
                 }
@@ -104,9 +104,9 @@ store DesktopCfg {
                     .cfg_notes_enabled = "0"
                 }
                 // PLAN-057 T-03：宿主主题策略组读回（缺席 = 未选 = legacy）。
-                .cfg_theme_family = cfgField(.body, "theme_family").await
-                .cfg_theme_mode = cfgField(.body, "theme_mode").await
-                .cfg_theme_rev = cfgField(.body, "theme_rev").await
+                .cfg_theme_family = cfgField(.body, "theme_family").wait
+                .cfg_theme_mode = cfgField(.body, "theme_mode").wait
+                .cfg_theme_rev = cfgField(.body, "theme_rev").wait
                 if .cfg_theme_rev != "" {
                     .policy_rev_label = "rev " + .cfg_theme_rev
                 } else {
@@ -123,8 +123,8 @@ store DesktopCfg {
         }
 
         .PickPosition(v) -> {
-            let next_body = editField(.body, "dock_position", v).await
-            let r = putConfigSafe(.desk_module_id, next_body).await
+            let next_body = editField(.body, "dock_position", v).wait
+            let r = putConfigSafe(.desk_module_id, next_body).wait
             if r.ok {
                 .body = next_body
                 .cfg_dock_position = v
@@ -135,8 +135,8 @@ store DesktopCfg {
         }
 
         .PickEnabled(v) -> {
-            let next_body = editField(.body, "dock_enabled", if v == "1" { "true" } else { "false" }).await
-            let r = putConfigSafe(.desk_module_id, next_body).await
+            let next_body = editField(.body, "dock_enabled", if v == "1" { "true" } else { "false" }).wait
+            let r = putConfigSafe(.desk_module_id, next_body).wait
             if r.ok {
                 .body = next_body
                 .cfg_dock_enabled = v
@@ -152,8 +152,8 @@ store DesktopCfg {
 
         .SavePinned -> {
             if .pinned_draft != "" {
-                let next_body = editField(.body, "dock_pinned", .pinned_draft).await
-                let r = putConfigSafe(.desk_module_id, next_body).await
+                let next_body = editField(.body, "dock_pinned", .pinned_draft).wait
+                let r = putConfigSafe(.desk_module_id, next_body).wait
                 if r.ok {
                     .body = next_body
                     .cfg_dock_pinned = .pinned_draft
@@ -166,8 +166,8 @@ store DesktopCfg {
         }
 
         .PickNotes(v) -> {
-            let next_body = editField(.body, "notes_enabled", if v == "1" { "true" } else { "false" }).await
-            let r = putConfigSafe(.desk_module_id, next_body).await
+            let next_body = editField(.body, "notes_enabled", if v == "1" { "true" } else { "false" }).wait
+            let r = putConfigSafe(.desk_module_id, next_body).wait
             if r.ok {
                 .body = next_body
                 .cfg_notes_enabled = v
@@ -178,13 +178,13 @@ store DesktopCfg {
         }
 
         .RequestWallpaperPick -> {
-            let prev = cfgField(.body, "wallpaper_request").await
+            let prev = cfgField(.body, "wallpaper_request").wait
             var next = "2"
             if prev == "2" {
                 next = "1"
             }
-            let next_body = editField(.body, "wallpaper_request", next).await
-            let w = putConfigSafe(.desk_module_id, next_body).await
+            let next_body = editField(.body, "wallpaper_request", next).wait
+            let w = putConfigSafe(.desk_module_id, next_body).wait
             if w.ok {
                 .body = next_body
             } else {
@@ -198,8 +198,8 @@ store DesktopCfg {
 
         .SaveWallpapersDir -> {
             if .wallpapers_dir_draft != "" {
-                let next_body = editField(.body, "wallpapers_dir", .wallpapers_dir_draft).await
-                let r = putConfigSafe(.desk_module_id, next_body).await
+                let next_body = editField(.body, "wallpapers_dir", .wallpapers_dir_draft).wait
+                let r = putConfigSafe(.desk_module_id, next_body).wait
                 if r.ok {
                     .body = next_body
                     .cfg_wallpapers_dir = .wallpapers_dir_draft
@@ -212,9 +212,9 @@ store DesktopCfg {
 
         .PickTheme(v) -> {
             if v == "dark" || v == "light" {
-                var next_body = editField(.body, "dark_theme", if v == "dark" { "true" } else { "false" }).await
-                next_body = editField(next_body, "theme_source", "manual").await
-                let r = putConfigSafe(.desk_module_id, next_body).await
+                var next_body = editField(.body, "dark_theme", if v == "dark" { "true" } else { "false" }).wait
+                next_body = editField(next_body, "theme_source", "manual").wait
+                let r = putConfigSafe(.desk_module_id, next_body).wait
                 if r.ok {
                     .body = next_body
                     .cfg_theme = v
@@ -232,8 +232,8 @@ store DesktopCfg {
         }
 
         .PickTransparency(v) -> {
-            let next_body = editField(.body, "transparency", v).await
-            let r = putConfigSafe(.desk_module_id, next_body).await
+            let next_body = editField(.body, "transparency", v).wait
+            let r = putConfigSafe(.desk_module_id, next_body).wait
             if r.ok {
                 .body = next_body
                 .cfg_transparency = v
@@ -248,16 +248,16 @@ store DesktopCfg {
             var next_body str = .body
             if v == "" {
                 next_mode = ""
-                next_body = editField(next_body, "theme_family", "").await
-                next_body = editField(next_body, "theme_mode", "").await
+                next_body = editField(next_body, "theme_family", "").wait
+                next_body = editField(next_body, "theme_mode", "").wait
             } else {
                 if next_mode != "light" && next_mode != "dark" && next_mode != "system" {
                     next_mode = "dark"
                 }
-                next_body = editField(next_body, "theme_family", v).await
-                next_body = editField(next_body, "theme_mode", next_mode).await
+                next_body = editField(next_body, "theme_family", v).wait
+                next_body = editField(next_body, "theme_mode", next_mode).wait
             }
-            let r = putConfigSafe(.desk_module_id, next_body).await
+            let r = putConfigSafe(.desk_module_id, next_body).wait
             if r.ok {
                 .desk_error = ""
                 .RefreshPolicy()
@@ -268,8 +268,8 @@ store DesktopCfg {
 
         .PickPolicyMode(v) -> {
             if .cfg_theme_family != "" {
-                let next_body = editField(.body, "theme_mode", v).await
-                let r = putConfigSafe(.desk_module_id, next_body).await
+                let next_body = editField(.body, "theme_mode", v).wait
+                let r = putConfigSafe(.desk_module_id, next_body).wait
                 if r.ok {
                     .desk_error = ""
                     .RefreshPolicy()
@@ -281,12 +281,12 @@ store DesktopCfg {
 
         .RefreshPolicy -> {
             .desk_loading = true
-            let r = fetchDesktopCfgSafe(.desk_module_id).await
+            let r = fetchDesktopCfgSafe(.desk_module_id).wait
             if r.ok {
                 .body = r.body
-                .cfg_theme_family = cfgField(.body, "theme_family").await
-                .cfg_theme_mode = cfgField(.body, "theme_mode").await
-                .cfg_theme_rev = cfgField(.body, "theme_rev").await
+                .cfg_theme_family = cfgField(.body, "theme_family").wait
+                .cfg_theme_mode = cfgField(.body, "theme_mode").wait
+                .cfg_theme_rev = cfgField(.body, "theme_rev").wait
                 if .cfg_theme_rev != "" {
                     .policy_rev_label = "rev " + .cfg_theme_rev
                 } else {

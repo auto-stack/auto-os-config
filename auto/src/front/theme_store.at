@@ -34,19 +34,19 @@ store Theme {
 
     on {
         .Init -> {
-            .current = loadAccent().await
+            .current = loadAccent().wait
             .accent_color = .current
-            .mode = loadMode().await
+            .mode = loadMode().wait
             .dark_mode = .mode == "dark"
         }
         .SetAccent(name) -> {
-            if saveAccent(name).await {
+            if saveAccent(name).wait {
                 .current = name
                 .accent_color = name
             }
         }
         .SetMode(m) -> {
-            if saveMode(m).await {
+            if saveMode(m).wait {
                 .mode = m
                 .dark_mode = m == "dark"
             }

@@ -25,7 +25,7 @@ store AutoTerm {
     on {
         .Open -> {
             if .term_handle == 0 {
-                var h = termSpawn(.term_cols, .term_rows).await
+                var h = termSpawn(.term_cols, .term_rows).wait
                 if h > 0 {
                     .term_handle = h
                     .term_status = "running"
@@ -36,7 +36,7 @@ store AutoTerm {
         }
         .Close -> {
             if .term_handle > 0 {
-                termFree(.term_handle).await
+                termFree(.term_handle).wait
             }
             .term_handle = 0
             .term_status = "idle"
@@ -45,14 +45,14 @@ store AutoTerm {
         .Send -> {
             if .term_handle > 0 {
                 if .term_input != "" {
-                    termWriteLine(.term_handle, .term_input).await
+                    termWriteLine(.term_handle, .term_input).wait
                     .term_input = ""
                 }
             }
         }
         .Interrupt -> {
             if .term_handle > 0 {
-                termInterrupt(.term_handle).await
+                termInterrupt(.term_handle).wait
             }
         }
         .ResizeToggle -> {
@@ -64,7 +64,7 @@ store AutoTerm {
                 .term_rows = 24
             }
             if .term_handle > 0 {
-                termResize(.term_handle, .term_cols, .term_rows).await
+                termResize(.term_handle, .term_cols, .term_rows).wait
             }
         }
         .InputChanged(v) -> {
@@ -72,9 +72,9 @@ store AutoTerm {
         }
         .Tick -> {
             if .term_handle > 0 {
-                var snap = termRows(.term_handle).await
+                var snap = termRows(.term_handle).wait
                 .term_lines = snap.rows
-                .term_exited = termIsExited(.term_handle).await
+                .term_exited = termIsExited(.term_handle).wait
                 if .term_exited {
                     .term_status = "exited"
                 }

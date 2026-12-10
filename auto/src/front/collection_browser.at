@@ -548,7 +548,7 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
         }
 
         .TableCell(k, ri, col, v) -> {
-            let nb = setCellText(.store.body_text, k, ri, col, v).await
+            let nb = setCellText(.store.body_text, k, ri, col, v).wait
             store.SetBodyText(nb)
             // PLAN-034: cell edits (incl. the models provider select) must
             // enable Save — the emit-only path left .store.dirty false, so a
@@ -557,13 +557,13 @@ widget CollectionBrowser(module_id: str, read_only: bool) {
         }
 
         .TableRowAdd(k) -> {
-            let nb = tableAddRowText(.store.body_text, k).await
+            let nb = tableAddRowText(.store.body_text, k).wait
             store.SetBodyText(nb)
             store.MarkDirty()
         }
 
         .TableRowRemove(k, ri) -> {
-            let nb = tableRemoveRowText(.store.body_text, k, ri).await
+            let nb = tableRemoveRowText(.store.body_text, k, ri).wait
             store.SetBodyText(nb)
             store.MarkDirty()
         }

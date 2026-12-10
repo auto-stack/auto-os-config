@@ -376,7 +376,7 @@ widget App {
             AutoTerm.Tick()
             if .store.active_kind == "" && .sys_loaded == false {
                 .sys_loaded = true
-                var r = system_info().await
+                var r = system_info().wait
                 if r.ok {
                     .sys_host = r.hostname
                     .sys_os_edition = r.os_edition
@@ -393,9 +393,9 @@ widget App {
                     .disks = r.disks
                     .gpus = r.gpus
                 }
-                var mr = fetchModulesRaw().await
+                var mr = fetchModulesRaw().wait
                 if mr.ok {
-                    var mn = modulesCount(mr.text).await
+                    var mn = modulesCount(mr.text).wait
                     .sys_mod_total = mn
                     var files = 0
                     var colls = 0
@@ -404,7 +404,7 @@ widget App {
                         if i >= mn {
                             break
                         }
-                        var m = moduleAt(mr.text, i).await
+                        var m = moduleAt(mr.text, i).wait
                         if m.kind == "file" {
                             files = files + 1
                         }

@@ -62,16 +62,16 @@ store Collection {
             .coll_module_id = mid
             .coll_error = ""
             .list_loading = true
-            var r = fetchCollectionListRaw(mid).await
+            var r = fetchCollectionListRaw(mid).wait
             if r.ok {
                 var items = []
-                let n = collectionCount(r.text).await
+                let n = collectionCount(r.text).wait
                 var i = 0
                 loop {
                     if i >= n {
                         break
                     }
-                    let e = collectionAt(r.text, i).await
+                    let e = collectionAt(r.text, i).wait
                     items.push({ name: e.name, description: e.description })
                     i = i + 1
                 }
@@ -99,16 +99,16 @@ store Collection {
 
         .Reload -> {
             .list_loading = true
-            var r = fetchCollectionListRaw(.coll_module_id).await
+            var r = fetchCollectionListRaw(.coll_module_id).wait
             if r.ok {
                 var items = []
-                let n = collectionCount(r.text).await
+                let n = collectionCount(r.text).wait
                 var i = 0
                 loop {
                     if i >= n {
                         break
                     }
-                    let e = collectionAt(r.text, i).await
+                    let e = collectionAt(r.text, i).wait
                     items.push({ name: e.name, description: e.description })
                     i = i + 1
                 }
@@ -134,21 +134,21 @@ store Collection {
             if .selected_name != "" {
                 .coll_loading = true
                 .coll_error = ""
-                var e = fetchEntityFlat(.coll_module_id, .selected_name).await
+                var e = fetchEntityFlat(.coll_module_id, .selected_name).wait
                 if e.ok {
                     if e.is_atom {
                         .is_read_only = false
                         .body_text = e.value
                         .sidecar = e.sidecar
-                        let w = warmEnumsText(.body_text, .coll_module_id).await
+                        let w = warmEnumsText(.body_text, .coll_module_id).wait
             var es = []
-                        let n2 = entriesCount(e.value).await
+                        let n2 = entriesCount(e.value).wait
                         var i2 = 0
                         loop {
                             if i2 >= n2 {
                                 break
                             }
-                            let d = json.parse(entryAt(e.value, i2, .coll_module_id).await)
+                            let d = json.parse(entryAt(e.value, i2, .coll_module_id).wait)
                             es.push(d)
                             i2 = i2 + 1
                         }
@@ -179,22 +179,22 @@ store Collection {
             .fm_description = ""
             .fm_body = ""
             .dirty = false
-            var r = fetchEntityFlat(.coll_module_id, name).await
+            var r = fetchEntityFlat(.coll_module_id, name).wait
             if r.ok {
                 if r.is_atom {
                     // atom entity: text-authoritative body + display entries
                     .is_read_only = false
                     .body_text = r.value
                     .sidecar = r.sidecar
-                    let w = warmEnumsText(.body_text, .coll_module_id).await
+                    let w = warmEnumsText(.body_text, .coll_module_id).wait
             var es = []
-                    let n = entriesCount(r.value).await
+                    let n = entriesCount(r.value).wait
                     var i = 0
                     loop {
                         if i >= n {
                             break
                         }
-                        let d = json.parse(entryAt(r.value, i, .coll_module_id).await)
+                        let d = json.parse(entryAt(r.value, i, .coll_module_id).wait)
                         es.push(d)
                         i = i + 1
                     }
@@ -217,19 +217,19 @@ store Collection {
         .Create(name) -> {
             .saving = true
             .coll_error = ""
-            var r = createEntitySafe(.coll_module_id, name).await
+            var r = createEntitySafe(.coll_module_id, name).wait
             if r.ok {
                 .list_loading = true
-                var lr = fetchCollectionListRaw(.coll_module_id).await
+                var lr = fetchCollectionListRaw(.coll_module_id).wait
                 if lr.ok {
                     var items = []
-                    let n = collectionCount(lr.text).await
+                    let n = collectionCount(lr.text).wait
                     var i = 0
                     loop {
                         if i >= n {
                             break
                         }
-                        let e = collectionAt(lr.text, i).await
+                        let e = collectionAt(lr.text, i).wait
                         items.push({ name: e.name, description: e.description })
                         i = i + 1
                     }
@@ -261,20 +261,20 @@ store Collection {
             if .selected_name != "" && .body_text != "" {
                 .saving = true
                 .coll_error = ""
-                var r = putEntitySafe(.coll_module_id, .selected_name, .body_text, .sidecar).await
+                var r = putEntitySafe(.coll_module_id, .selected_name, .body_text, .sidecar).wait
                 if r.ok {
                     .dirty = false
                     .list_loading = true
-                    var lr = fetchCollectionListRaw(.coll_module_id).await
+                    var lr = fetchCollectionListRaw(.coll_module_id).wait
                     if lr.ok {
                         var items = []
-                        let n = collectionCount(lr.text).await
+                        let n = collectionCount(lr.text).wait
                         var i = 0
                         loop {
                             if i >= n {
                                 break
                             }
-                            let e = collectionAt(lr.text, i).await
+                            let e = collectionAt(lr.text, i).wait
                             items.push({ name: e.name, description: e.description })
                             i = i + 1
                         }
@@ -304,7 +304,7 @@ store Collection {
 
         .Remove(name) -> {
             .coll_error = ""
-            var r = deleteEntitySafe(.coll_module_id, name).await
+            var r = deleteEntitySafe(.coll_module_id, name).wait
             if r.ok {
                 if .selected_name == name {
                     .selected_name = ""
@@ -312,16 +312,16 @@ store Collection {
                     .body_text = ""
                 }
                 .list_loading = true
-                var lr = fetchCollectionListRaw(.coll_module_id).await
+                var lr = fetchCollectionListRaw(.coll_module_id).wait
                 if lr.ok {
                     var items = []
-                    let n = collectionCount(lr.text).await
+                    let n = collectionCount(lr.text).wait
                     var i = 0
                     loop {
                         if i >= n {
                             break
                         }
-                        let e = collectionAt(lr.text, i).await
+                        let e = collectionAt(lr.text, i).wait
                         items.push({ name: e.name, description: e.description })
                         i = i + 1
                     }
@@ -350,16 +350,16 @@ store Collection {
         // Controls emit update:modelValue with {path, value}; edit the
         // authoritative body text and re-project the display entries (D5).
         .FieldEdited(path, value) -> {
-            .body_text = editField(.body_text, path, value).await
-            let w = warmEnumsText(.body_text, .coll_module_id).await
+            .body_text = editField(.body_text, path, value).wait
+            let w = warmEnumsText(.body_text, .coll_module_id).wait
             var es = []
-            let n = entriesCount(.body_text).await
+            let n = entriesCount(.body_text).wait
             var i = 0
             loop {
                 if i >= n {
                     break
                 }
-                let d = json.parse(entryAt(.body_text, i, .coll_module_id).await)
+                let d = json.parse(entryAt(.body_text, i, .coll_module_id).wait)
                 es.push(d)
                 i = i + 1
             }
@@ -378,13 +378,13 @@ store Collection {
         .SetBodyText(nb) -> {
             .body_text = nb
             var es = []
-            let n = entriesCount(.body_text).await
+            let n = entriesCount(.body_text).wait
             var i = 0
             loop {
                 if i >= n {
                     break
                 }
-                let d = json.parse(entryAt(.body_text, i, .coll_module_id).await)
+                let d = json.parse(entryAt(.body_text, i, .coll_module_id).wait)
                 es.push(d)
                 i = i + 1
             }
@@ -392,15 +392,15 @@ store Collection {
         }
 
         .TagRemove(k, t) -> {
-            .body_text = editTagField(.body_text, k, "", t).await
+            .body_text = editTagField(.body_text, k, "", t).wait
             var es = []
-            let n = entriesCount(.body_text).await
+            let n = entriesCount(.body_text).wait
             var i = 0
             loop {
                 if i >= n {
                     break
                 }
-                let d = json.parse(entryAt(.body_text, i, .coll_module_id).await)
+                let d = json.parse(entryAt(.body_text, i, .coll_module_id).wait)
                 es.push(d)
                 i = i + 1
             }
@@ -408,16 +408,16 @@ store Collection {
         }
 
         .TagField(k, add) -> {
-            .body_text = editTagField(.body_text, k, add, "").await
-            let w = warmEnumsText(.body_text, .coll_module_id).await
+            .body_text = editTagField(.body_text, k, add, "").wait
+            let w = warmEnumsText(.body_text, .coll_module_id).wait
             var es = []
-            let n = entriesCount(.body_text).await
+            let n = entriesCount(.body_text).wait
             var i = 0
             loop {
                 if i >= n {
                     break
                 }
-                let d = json.parse(entryAt(.body_text, i, .coll_module_id).await)
+                let d = json.parse(entryAt(.body_text, i, .coll_module_id).wait)
                 es.push(d)
                 i = i + 1
             }

@@ -77,16 +77,16 @@ widget WallpaperPicker(module_id: str, field: str, dir: str, current: str) {
                 .error = ""
                 .scanned = true
             } else {
-                let r = listImagesSafe(.dir).await
+                let r = listImagesSafe(.dir).wait
                 if r.ok {
                     var arr = []
-                    let n = imageCount(r.items).await
+                    let n = imageCount(r.items).wait
                     var i = 0
                     loop {
                         if i >= n {
                             break
                         }
-                        let im = imageAt(r.items, i).await
+                        let im = imageAt(r.items, i).wait
                         arr.push({ name: im.name, path: im.path })
                         i = i + 1
                     }
@@ -101,16 +101,16 @@ widget WallpaperPicker(module_id: str, field: str, dir: str, current: str) {
         }
 
         .Load -> {
-            let r = listImagesSafe(.dir).await
+            let r = listImagesSafe(.dir).wait
             if r.ok {
                 var arr = []
-                let n = imageCount(r.items).await
+                let n = imageCount(r.items).wait
                 var i = 0
                 loop {
                     if i >= n {
                         break
                     }
-                    let im = imageAt(r.items, i).await
+                    let im = imageAt(r.items, i).wait
                     arr.push({ name: im.name, path: im.path })
                     i = i + 1
                 }
@@ -125,10 +125,10 @@ widget WallpaperPicker(module_id: str, field: str, dir: str, current: str) {
 
         .Pick(path) -> {
             // 自包含单源写:fresh GET → 单字段全编辑 → PUT merge。
-            let r = fetchDesktopCfgSafe(.module_id).await
+            let r = fetchDesktopCfgSafe(.module_id).wait
             if r.ok {
-                let body = editField(r.body, .field, path).await
-                let w = putConfigSafe(.module_id, body).await
+                let body = editField(r.body, .field, path).wait
+                let w = putConfigSafe(.module_id, body).wait
                 if w.ok {
                     .saved_path = path
                     .saved = "1"

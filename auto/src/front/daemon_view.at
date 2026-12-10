@@ -67,7 +67,7 @@ widget DaemonView(module_id: str) {
         .Test -> {
             .conn_state = "checking"
             .test_error = ""
-            var r = testDaemon().await
+            var r = testDaemon().wait
             .conn_state = r.status
             .test_error = r.error
             .latency = r.latency
