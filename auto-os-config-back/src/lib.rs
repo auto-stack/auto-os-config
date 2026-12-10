@@ -20,6 +20,7 @@ pub mod config_root;
 pub mod core;
 pub mod project;
 pub mod registry;
+mod theme_preferences;
 
 #[no_mangle]
 pub extern "Rust" fn auto_backend_abi_version() -> u32 {
@@ -53,6 +54,7 @@ pub extern "Rust" fn auto_backend_register(reg: Arc<dyn BackendRegistry>) -> Res
     let modules: BackendHostCallFn = Arc::new(|_args: &str| Ok(fetch_modules_raw_payload().to_string()));
     reg.host_call("fetchModulesRaw", modules);
     registry::register_module_queries(reg.as_ref());
+    theme_preferences::register(reg.as_ref());
 
     // T5:config get/put/delete-block(Shape A)。参数以 {"p":...} JSON 入。
     let fetch_cfg: BackendHostCallFn = Arc::new(|args: &str| {
