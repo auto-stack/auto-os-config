@@ -1068,6 +1068,15 @@ fn read_ui_state_text(p str) str {
     return t
 }
 
+fn write_ui_state_text(p str, next str) bool {
+    try {
+        File.write_text(p, next)
+    } catch {
+        return false
+    }
+    return read_ui_state_text(p) == next
+}
+
 fn is_valid_accent(name str) bool {
     return name == "indigo" || name == "coral" || name == "ocean" || name == "sage" || name == "amber"
 }
@@ -1102,12 +1111,7 @@ pub fn saveAccent(name str) bool {
     if json.type_of(t) == "object" {
         next = set_obj_field(t, "accent", quote_json(name))
     }
-    try {
-        File.write_text(p, next)
-    } catch {
-        return false
-    }
-    return true
+    return write_ui_state_text(p, next)
 }
 
 // ─── theme mode (概要页四期:深/浅色切换,与 accent 同文件字段共存) ────────────
@@ -1135,12 +1139,7 @@ pub fn saveMode(mode str) bool {
     if json.type_of(t) == "object" {
         next = set_obj_field(t, "mode", quote_json(mode))
     }
-    try {
-        File.write_text(p, next)
-    } catch {
-        return false
-    }
-    return true
+    return write_ui_state_text(p, next)
 }
 
 // ─── daemon connection test (DaemonView surface) ────────────────────────────
