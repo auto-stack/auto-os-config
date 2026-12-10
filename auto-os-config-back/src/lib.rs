@@ -62,6 +62,36 @@ pub extern "Rust" fn auto_backend_register(reg: Arc<dyn BackendRegistry>) -> Res
     });
     reg.host_call("fetchConfigSafe", fetch_cfg);
 
+    reg.host_call(
+        "fetchDesktopCfgSafe",
+        Arc::new(|args| {
+            let args: serde_json::Value =
+                serde_json::from_str(args).map_err(|error| error.to_string())?;
+            let config = fetch_config_safe_payload(s(&args, "id"));
+            let payload = if config["ok"] == true {
+                serde_json::json!({ "ok": true, "error": "", "body": config["value"].to_string() })
+            } else {
+                serde_json::json!({ "ok": false, "error": config["error"], "body": "{}" })
+            };
+            Ok(payload.to_string())
+        }),
+    );
+    reg.host_call(
+        "cfgField",
+        Arc::new(|args| {
+            let args: serde_json::Value =
+                serde_json::from_str(args).map_err(|error| error.to_string())?;
+            let body: serde_json::Value =
+                serde_json::from_str(s(&args, "body")).unwrap_or_default();
+            let field = body.get(s(&args, "key")).map_or_else(String::new, ToString::to_string);
+            let value = field
+                .strip_prefix('"')
+                .and_then(|field| field.strip_suffix('"'))
+                .unwrap_or(&field);
+            Ok(json_str(value))
+        }),
+    );
+
     let put_cfg: BackendHostCallFn = Arc::new(|args: &str| {
         let a: serde_json::Value = serde_json::from_str(args).map_err(|e| e.to_string())?;
         let id = a["id"].as_str().unwrap_or_default().to_string();
