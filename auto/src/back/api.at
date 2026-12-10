@@ -344,7 +344,7 @@ fn is_secret_key(k str) bool {
 
 /// FieldSpec: { key, kind, label, ek ("",tiers,dir,self-providers,self-models),
 ///              ew (dir which), ep (provider) } — optionsFrom flattened.
-pub fn inferField(key str, frag str, module_id str, provider_ctx str) any {
+pub fn inferField(key str, frag str, module_id str, provider_ctx str) dynamic {
     let label = humanize(key)
     let t = json.type_of(frag)
     // 1. structural
@@ -414,7 +414,7 @@ pub fn enumUrlOfEk(ek str, ew str, module_id str, provider str) str {
 }
 
 /// Options list [{value,label}] from an enum URL (fail-soft → []).
-pub fn loadEnum(url str) []any {
+pub fn loadEnum(url str) []dynamic {
     var out = []
     if url == "" {
         return out
@@ -446,7 +446,7 @@ pub fn loadEnum(url str) []any {
 /// vue 端由 api.ts warmEnums 在 Init 时预热 enumCache 后同步读缓存。
 
 /// select 条目的选项列表（非 select 或无枚举 → []）。
-fn selectOptionsOf(field_spec any, module_id str) []any {
+fn selectOptionsOf(field_spec dynamic, module_id str) []dynamic {
     var out = []
     if field_spec.kind == "select" {
         out = loadEnum(enumUrlOfEk(field_spec.ek, field_spec.ew, module_id, field_spec.ep))
@@ -455,7 +455,7 @@ fn selectOptionsOf(field_spec any, module_id str) []any {
 }
 
 /// options 的 value 里是否已含 val（css-era has_current：不含才追加 "(current)"）。
-fn optionValuesHave(opts []any, val str) bool {
+fn optionValuesHave(opts []dynamic, val str) bool {
     for o in opts {
         if o.value == val {
             return true
@@ -465,7 +465,7 @@ fn optionValuesHave(opts []any, val str) bool {
 }
 
 /// multiselect 复选框的勾选态平行数组（视图无 contains，api 预计算）。
-fn msCheckedOf(items []str, opts []any) []bool {
+fn msCheckedOf(items []str, opts []dynamic) []bool {
     var out = []
     for o in opts {
         var hit = false
@@ -498,7 +498,7 @@ fn stringItemsOf(frag str) []str {
 
 /// 表格列描述（css-era tableInfo+mergeCols 等价）：去重保序；kind 强制标量
 /// （inferColumn 语义：嵌套 object/array → text）；枚举列 options 同步取。
-pub fn tableColsOf(frag str, module_id str) []any {
+pub fn tableColsOf(frag str, module_id str) []dynamic {
     var cols = []
     if json.type_of(frag) != "array" {
         return cols
@@ -680,7 +680,7 @@ pub fn tableRemoveRowText(body str, path str, i int) str {
 
 // ─── modules (modules_store surface) ────────────────────────────────────────
 
-fn module_entry(ent str) any {
+fn module_entry(ent str) dynamic {
     return {
         id: unquote(json.get(ent, "id")),
         kind: unquote(json.get(ent, "kind")),
@@ -748,7 +748,7 @@ pub fn getHash() str {
     return ""
 }
 
-pub fn expandGroupFor(expanded []any, groups []any, id str) []any {
+pub fn expandGroupFor(expanded []dynamic, groups []dynamic, id str) []dynamic {
     var out = []
     for x in expanded {
         out.push(x)
@@ -869,7 +869,7 @@ pub fn remove_obj_field(obj str, key str) str {
 
 
 /// Rebuild the atom body text from entries (inverse of bodyEntries).
-pub fn entriesBody(entries []any) str {
+pub fn entriesBody(entries []dynamic) str {
     var out = "{"
     var first = true
     for e in entries {
@@ -946,7 +946,7 @@ fn is_object_array(frag str) bool {
 }
 
 
-fn infer_column(key str, frag str, module_id str) any {
+fn infer_column(key str, frag str, module_id str) dynamic {
     let field_spec = inferField(key, frag, module_id, "")
     if field_spec.kind == "table" || field_spec.kind == "subform" {
         return { key: key, kind: "text", label: field_spec.label }
@@ -960,7 +960,7 @@ fn infer_column(key str, frag str, module_id str) any {
 
 // ─── collection (collection_store surface) ──────────────────────────────────
 
-pub fn fetchCollectionListSafe(mid str) any {
+pub fn fetchCollectionListSafe(mid str) dynamic {
     let t = get_text(daemon_base() + "/api/collection/" + mid)
     if is_transport_error(t) || json.type_of(t) != "array" {
         return { ok: false, error: "Failed to load collection" }
@@ -983,7 +983,7 @@ pub fn fetchCollectionListSafe(mid str) any {
 }
 
 /// atom → {ok, atom:{value(text), sidecar}, fm:nil}; frontmatter-md → fm fields.
-pub fn fetchEntitySafe(mid str, name str) any {
+pub fn fetchEntitySafe(mid str, name str) dynamic {
     let t = get_text(daemon_base() + "/api/collection/" + mid + "/" + name)
     if is_transport_error(t) {
         return { ok: false, error: "Failed to load entity" }
@@ -1036,7 +1036,7 @@ pub fn deleteEntitySafe(mid str, name str) OpRes {
 }
 
 /// CollectionBrowser list filter (name/description substring).
-pub fn filterEntities(list []any, q str) []any {
+pub fn filterEntities(list []dynamic, q str) []dynamic {
     let s = q.trim().to_lower()
     var out = []
     for e in list {
@@ -1441,7 +1441,7 @@ pub fn entryAtW(body str, i int, module_id str, widgets_text str) str {
     return json.stringify(entryAtImpl(body, i, module_id, widgets_text))
 }
 
-fn entryAtImpl(body str, i int, module_id str, widgets_text str) any {
+fn entryAtImpl(body str, i int, module_id str, widgets_text str) dynamic {
     // 446 撤绕行（VG11/D5 修）：键列可直接 get_at 索引——原手写计数扫描已删。
     let ku = unquote(json.get_at(json.keys(body), i))
     let frag = json.get(body, ku)
@@ -1556,7 +1556,7 @@ pub fn subAt(body str, head str, j int, module_id str) str {
     return json.stringify(subAtObj(body, head, j, module_id))
 }
 
-fn subAtObj(body str, head str, j int, module_id str) any {
+fn subAtObj(body str, head str, j int, module_id str) dynamic {
     let sub = json.get(body, head)
     let ks = json.keys(sub)
     var ku = ""
