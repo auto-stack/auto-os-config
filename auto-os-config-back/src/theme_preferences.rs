@@ -69,6 +69,7 @@ impl Preference {
             let content = serde_json::to_vec(&object).map_err(|error| error.to_string())?;
             atomic_write(&path, &content).map_err(|error| error.to_string())
         })
+        .into_inner()
         .is_ok()
     }
 }
