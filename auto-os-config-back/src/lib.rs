@@ -47,7 +47,7 @@ pub extern "Rust" fn auto_backend_register(reg: Arc<dyn BackendRegistry>) -> Res
 
     // T3:system_info — 对象返回值以 JSON 对象文本过桥(宿主 json.to_value
     // 还原为 VM 对象,前端单跳字段读)。
-    let sysinfo: BackendHostCallFn = Arc::new(|_args: &str| Ok(system_info_json().to_string()));
+    let sysinfo: BackendHostCallFn = Arc::new(|_args: &str| Ok(system_info_for_settings().to_string()));
     reg.host_call("system_info", sysinfo);
 
     // T4:fetchModulesRaw — 前端契约包装 {ok, error, text},text = /api/modules
@@ -74,7 +74,7 @@ pub extern "Rust" fn auto_backend_register(reg: Arc<dyn BackendRegistry>) -> Res
                 serde_json::from_str(args).map_err(|error| error.to_string())?;
             let config = fetch_config_safe_payload(args["id"].as_str().unwrap_or_default());
             let payload = if config["ok"] == true {
-                serde_json::json!({ "ok": true, "error": "", "body": config["value"].to_string() })
+                serde_json::json!({ "ok": true, "error": "", "body": config["value"] })
             } else {
                 serde_json::json!({ "ok": false, "error": config["error"], "body": "{}" })
             };
@@ -320,6 +320,41 @@ pub fn system_info_json() -> serde_json::Value {
     })
 }
 
+fn system_info_for_settings() -> serde_json::Value {
+    use serde_json::json;
+
+    let raw = system_info_json();
+    let text = |key| project::display_field(&raw[key]);
+    let uptime_seconds = raw["uptime_s"].as_u64().unwrap_or_default();
+    let days = uptime_seconds / 86_400;
+    let hours = uptime_seconds / 3_600 % 24;
+    let minutes = uptime_seconds / 60 % 60;
+    let uptime = if days > 0 {
+        format!("{days}d {hours}h {minutes}m")
+    } else if hours > 0 {
+        format!("{hours}h {minutes}m")
+    } else {
+        format!("{minutes}m")
+    };
+    let used = raw["memory_used_percent"].as_i64().unwrap_or_default().clamp(0, 100);
+    let disks: Vec<_> = raw["disks"].as_array().into_iter().flatten().map(|disk| {
+        json!({
+            "drive": project::display_field(&disk["drive"]),
+            "pct": disk["used_percent"].as_i64().unwrap_or_default(),
+            "free": project::display_field(&disk["free_gb"]),
+            "total": project::display_field(&disk["total_gb"]),
+        })
+    }).collect();
+    json!({
+        "ok": true, "hostname": text("hostname"), "os_edition": text("os_edition"),
+        "os_version": text("os_version"), "kernel": text("kernel"), "arch": text("arch"),
+        "cpu": text("cpu"), "cpu_name": text("cpu_name"), "cpu_cores": text("cpu_cores"),
+        "uptime": uptime, "mem_used": used.to_string(), "mem_dash": format!("{used} {}", 100 - used),
+        "mem_display": format!("{} / {} MB free", text("memory_free_mb"), text("memory_total_mb")),
+        "disks": disks, "gpus": raw["gpus"],
+    })
+}
+
 /// 固定硬盘枚举:每个盘 {drive, total_gb, free_gb, used_percent, bar}(全整数)。
 #[cfg(windows)]
 fn windows_disks() -> Vec<serde_json::Value> {
@@ -535,11 +570,15 @@ pub fn fetch_modules_raw_payload() -> serde_json::Value {
     }
 }
 
-/// fetchConfigSafe 的前端契约载荷:{ok, value, meta} | {ok:false, error}。
+/// Checked config responses carry the document and metadata as JSON text.
 pub fn fetch_config_safe_payload(id: &str) -> serde_json::Value {
     match core::get_config_json(id) {
-        Ok(v) => serde_json::json!({ "ok": true, "value": v["value"], "meta": v["meta"] }),
-        Err(_) => serde_json::json!({ "ok": false, "error": "Failed to load config" }),
+        Ok(v) => serde_json::json!({
+            "ok": true, "error": "", "value": v["value"].to_string(), "meta": v["meta"].to_string()
+        }),
+        Err(_) => serde_json::json!({
+            "ok": false, "error": "Failed to load config", "value": "{}", "meta": "{}"
+        }),
     }
 }
 
@@ -632,16 +671,16 @@ pub fn fetch_entity_flat_payload(mid: &str, name: &str) -> serde_json::Value {
                 serde_json::json!({
                     "ok": true, "error": "", "is_atom": true,
                     "value": ent["value"].to_string(),
-                    "sidecar": ent["sidecar"],
+                    "sidecar": ent["sidecar"].as_str().unwrap_or_default(),
                     "fm_name": "", "fm_description": "", "fm_body": "",
                 })
             } else {
                 serde_json::json!({
                     "ok": true, "error": "", "is_atom": false,
                     "value": "", "sidecar": "",
-                    "fm_name": ent["name"],
-                    "fm_description": ent["description"],
-                    "fm_body": ent["body"],
+                    "fm_name": ent["name"].as_str().unwrap_or_default(),
+                    "fm_description": ent["description"].as_str().unwrap_or_default(),
+                    "fm_body": ent["body"].as_str().unwrap_or_default(),
                 })
             }
         }
