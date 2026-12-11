@@ -24,7 +24,7 @@
 
 use auto_atom::{Atom, AtomParser};
 use auto_val::{AtomSource, Kid, Node, Value};
-use serde_json::{Map, Value as Json};
+use serde_json::{json, Map, Value as Json};
 
 /// Parse a `.at` document into its root `Node`, asserting the root node name.
 ///
@@ -298,6 +298,86 @@ pub(crate) fn edit_field_text(body: &str, path: &str, text: &str) -> Result<Stri
     };
     fields.insert(key.to_owned(), value);
     Ok(Json::Object(object).to_string())
+}
+
+/// JSON-text projections consumed by the checked settings views.
+pub(crate) fn register_json_queries(
+    registry: &dyn auto_host_runtime::host_runtime::backend_abi::BackendRegistry,
+) {
+    type Query = fn(&Json) -> Json;
+    let queries: [(&str, Query); 10] = [
+        ("collectionCount", |args| json!(json_len(&read_fragment(args, "text")))),
+        ("collectionAt", |args| {
+            let collection = read_fragment(args, "text");
+            let member = indexed_item(&collection, args);
+            json!({ "name": display_field(&member["name"]),
+                    "description": display_field(&member["description"]) })
+        }),
+        ("imageCount", |args| json!(json_len(&read_fragment(args, "items")))),
+        ("imageAt", |args| {
+            let images = read_fragment(args, "items");
+            let image = indexed_item(&images, args);
+            json!({ "name": display_field(&image["name"]), "path": display_field(&image["path"]) })
+        }),
+        ("entriesCount", |args| json!(json_len(&read_fragment(args, "body")))),
+        ("subCount", |args| json!(json_len(&read_fragment(args, "frag")))),
+        ("metaFile", |args| json!(display_field(&read_fragment(args, "meta")["file"]))),
+        ("bodyHasText", |args| {
+            let body = read_fragment(args, "body");
+            json!(args["name"].as_str().is_some_and(|name| body.get(name).is_some()))
+        }),
+        ("fieldDisplayOf", |args| {
+            let body = read_fragment(args, "body");
+            let value = args["key"].as_str().and_then(|key| body.get(key));
+            json!(value.map(display_field).unwrap_or_default())
+        }),
+        ("addBlockText", |args| {
+            let body = read_fragment(args, "body");
+            let name = args["name"].as_str().unwrap_or_default();
+            let mut result = Map::new();
+            result.insert(name.to_owned(), json!({}));
+            if let Json::Object(fields) = body {
+                result.extend(fields);
+            }
+            json!(Json::Object(result).to_string())
+        }),
+    ];
+    for (name, query) in queries {
+        registry.host_call(name, std::sync::Arc::new(move |payload| {
+            let args = serde_json::from_str(payload).map_err(|error| error.to_string())?;
+            Ok(query(&args).to_string())
+        }));
+    }
+}
+
+fn read_fragment(args: &Json, field: &str) -> Json {
+    args[field]
+        .as_str()
+        .and_then(|text| serde_json::from_str(text).ok())
+        .unwrap_or_default()
+}
+
+fn indexed_item<'a>(rows: &'a Json, args: &Json) -> &'a Json {
+    args["i"].as_u64()
+        .and_then(|index| usize::try_from(index).ok())
+        .and_then(|index| rows.get(index))
+        .unwrap_or(&Json::Null)
+}
+
+fn json_len(value: &Json) -> usize {
+    match value {
+        Json::Array(values) => values.len(),
+        Json::Object(fields) => fields.len(),
+        _ => 0,
+    }
+}
+
+fn display_field(value: &Json) -> String {
+    match value {
+        Json::String(text) => text.clone(),
+        Json::Null => String::new(),
+        other => other.to_string(),
+    }
 }
 
 /// Convenience: parse and project a whole file's body to JSON.

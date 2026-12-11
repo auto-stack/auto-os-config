@@ -55,6 +55,7 @@ pub extern "Rust" fn auto_backend_register(reg: Arc<dyn BackendRegistry>) -> Res
     reg.host_call("fetchModulesRaw", modules);
     registry::register_module_queries(reg.as_ref());
     theme_preferences::register(reg.as_ref());
+    project::register_json_queries(reg.as_ref());
 
     // T5:config get/put/delete-block(Shape A)。参数以 {"p":...} JSON 入。
     let fetch_cfg: BackendHostCallFn = Arc::new(|args: &str| {
@@ -195,7 +196,7 @@ pub extern "Rust" fn auto_backend_register(reg: Arc<dyn BackendRegistry>) -> Res
         let items = core::list_dir_json(&dir);
         let count = items.as_array().map(|a| a.len()).unwrap_or(0);
         Ok(serde_json::json!({
-            "ok": true, "error": "", "items": items, "count": count
+            "ok": true, "error": "", "items": items.to_string(), "count": count
         })
         .to_string())
     });
