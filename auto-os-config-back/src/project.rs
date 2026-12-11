@@ -284,7 +284,13 @@ pub(crate) fn edit_field_text(body: &str, path: &str, text: &str) -> Result<Stri
         }
         Some(_) => return Err("expected a field or a single nested field".into()),
     };
-    let value = match fields.get(key) {
+    let value = typed_field_value(fields.get(key), text)?;
+    fields.insert(key.to_owned(), value);
+    Ok(Json::Object(object).to_string())
+}
+
+fn typed_field_value(previous: Option<&Json>, text: &str) -> Result<Json, String> {
+    let value = match previous {
         Some(Json::Bool(_)) if matches!(text, "true" | "false") => Json::Bool(text == "true"),
         Some(Json::Number(_))
             if !text.is_empty()
@@ -296,8 +302,7 @@ pub(crate) fn edit_field_text(body: &str, path: &str, text: &str) -> Result<Stri
         }
         _ => Json::String(text.to_owned()),
     };
-    fields.insert(key.to_owned(), value);
-    Ok(Json::Object(object).to_string())
+    Ok(value)
 }
 
 /// JSON-text projections consumed by the checked settings views.
@@ -348,6 +353,20 @@ pub(crate) fn register_json_queries(
             Ok(query(&args).to_string())
         }));
     }
+
+    type Edit = fn(&Json) -> Result<String, String>;
+    let edits: [(&str, Edit); 4] = [
+        ("setCellText", set_cell_text),
+        ("tableAddRowText", append_empty_row),
+        ("tableRemoveRowText", remove_row),
+        ("editTagField", edit_tag_field),
+    ];
+    for (name, edit) in edits {
+        registry.host_call(name, std::sync::Arc::new(move |payload| {
+            let args = serde_json::from_str(payload).map_err(|error| error.to_string())?;
+            Ok(json!(edit(&args)?).to_string())
+        }));
+    }
 }
 
 fn read_fragment(args: &Json, field: &str) -> Json {
@@ -378,6 +397,87 @@ fn display_field(value: &Json) -> String {
         Json::Null => String::new(),
         other => other.to_string(),
     }
+}
+
+fn edit_table(
+    args: &Json,
+    change: impl FnOnce(&mut Vec<Json>) -> Result<bool, String>,
+) -> Result<String, String> {
+    let body = args["body"].as_str().unwrap_or_default();
+    let path = args["path"].as_str().unwrap_or_default();
+    let mut config: Json = serde_json::from_str(body)
+        .map_err(|error| format!("invalid config body: {error}"))?;
+    let field = match path.split_once('.') {
+        Some((outer, key)) if !key.contains('.') => {
+            config.get_mut(outer).and_then(|group| group.get_mut(key))
+        }
+        Some(_) => None,
+        None => config.get_mut(path),
+    };
+    if let Some(rows) = field.and_then(Json::as_array_mut) {
+        if change(rows)? {
+            return Ok(config.to_string());
+        }
+    }
+    Ok(body.to_owned())
+}
+
+fn set_cell_text(args: &Json) -> Result<String, String> {
+    edit_table(args, |rows| {
+        let Some((index, column)) = args["i"].as_u64().zip(args["col"].as_str()) else {
+            return Ok(false);
+        };
+        let Some(row) = usize::try_from(index).ok()
+            .and_then(|index| rows.get_mut(index)).and_then(Json::as_object_mut) else {
+            return Ok(false);
+        };
+        let text = args["v"].as_str().unwrap_or_default();
+        let next = typed_field_value(row.get(column), text)?;
+        row.insert(column.to_owned(), next);
+        Ok(true)
+    })
+}
+
+fn append_empty_row(args: &Json) -> Result<String, String> {
+    edit_table(args, |rows| {
+        let mut row = Map::new();
+        for previous in rows.iter().filter_map(Json::as_object) {
+            for column in previous.keys() {
+                row.entry(column.clone()).or_insert_with(|| json!(""));
+            }
+        }
+        rows.push(Json::Object(row));
+        Ok(true)
+    })
+}
+
+fn remove_row(args: &Json) -> Result<String, String> {
+    edit_table(args, |rows| {
+        let Some(index) = args["i"].as_u64().and_then(|index| usize::try_from(index).ok()) else {
+            return Ok(false);
+        };
+        if index >= rows.len() {
+            return Ok(false);
+        }
+        rows.remove(index);
+        Ok(true)
+    })
+}
+
+fn edit_tag_field(args: &Json) -> Result<String, String> {
+    let key = args["key"].as_str().unwrap_or_default();
+    let added = args["add"].as_str().unwrap_or_default();
+    let removed = args["remove"].as_str().unwrap_or_default();
+    let mut config: Map<String, Json> = serde_json::from_str(args["body"].as_str().unwrap_or_default())
+        .map_err(|error| format!("invalid config body: {error}"))?;
+    let mut tags: Vec<String> = config.get(key).and_then(Json::as_array)
+        .into_iter().flatten().map(display_field)
+        .filter(|tag| removed.is_empty() || tag != removed).collect();
+    if !added.is_empty() && !tags.iter().any(|tag| tag == added) {
+        tags.push(added.to_owned());
+    }
+    config.insert(key.to_owned(), json!(tags));
+    Ok(Json::Object(config).to_string())
 }
 
 /// Convenience: parse and project a whole file's body to JSON.
