@@ -95,6 +95,17 @@ pub extern "Rust" fn auto_backend_register(reg: Arc<dyn BackendRegistry>) -> Res
             Ok(json_str(value))
         }),
     );
+    reg.host_call(
+        "editField",
+        Arc::new(|args| {
+            let args: serde_json::Value =
+                serde_json::from_str(args).map_err(|error| error.to_string())?;
+            let edited = project::edit_field_text(
+                &s(&args, "body"), &s(&args, "path"), &s(&args, "new_str"),
+            )?;
+            Ok(json_str(&edited))
+        }),
+    );
 
     let put_cfg: BackendHostCallFn = Arc::new(|args: &str| {
         let a: serde_json::Value = serde_json::from_str(args).map_err(|e| e.to_string())?;

@@ -265,7 +265,42 @@ pub fn json_to_value(json: &Json) -> Option<Value> {
     })
 }
 
-/// Convenience: parse + project a whole file's body to JSON.
+/// Edit one JSON field in the text contract shared with the settings frontend.
+pub(crate) fn edit_field_text(body: &str, path: &str, text: &str) -> Result<String, String> {
+    let mut object: serde_json::Map<String, Json> = serde_json::from_str(body)
+        .map_err(|error| format!("invalid config body: {error}"))?;
+    let mut parts = path.split('.');
+    let head = parts
+        .next()
+        .filter(|key| !key.is_empty())
+        .ok_or("empty config field path")?;
+    let (fields, key) = match parts.next() {
+        None => (&mut object, head),
+        Some(key) if !key.is_empty() && parts.next().is_none() => {
+            let Some(nested) = object.get_mut(head).and_then(Json::as_object_mut) else {
+                return Ok(body.to_owned());
+            };
+            (nested, key)
+        }
+        Some(_) => return Err("expected a field or a single nested field".into()),
+    };
+    let value = match fields.get(key) {
+        Some(Json::Bool(_)) if matches!(text, "true" | "false") => Json::Bool(text == "true"),
+        Some(Json::Number(_))
+            if !text.is_empty()
+                && text.bytes().all(|byte| byte.is_ascii_digit() || matches!(byte, b'-' | b'.')) =>
+        {
+            let number = text.parse::<serde_json::Number>()
+                .map_err(|error| format!("invalid config number: {error}"))?;
+            Json::Number(number)
+        }
+        _ => Json::String(text.to_owned()),
+    };
+    fields.insert(key.to_owned(), value);
+    Ok(Json::Object(object).to_string())
+}
+
+/// Convenience: parse and project a whole file's body to JSON.
 pub fn read_file_body(content: &str, expected_root: &str) -> Result<Json, ProjectError> {
     let node = parse_root(content, expected_root)?;
     Ok(node_body_to_json(&node))
@@ -515,5 +550,21 @@ mod tests {
     fn delete_missing_child_is_not_found() {
         let err = delete_child_node(DAEMON_AT, "daemon", "nope").unwrap_err();
         assert!(matches!(err, ProjectError::NotFound(_)));
+    }
+
+    #[test]
+    fn edit_field_text_preserves_types_and_neighbor_fields() {
+        let body = r#"{"dark_theme":true,"policy":{"size":12,"enabled":true},"accent":"ocean"}"#;
+        let light = edit_field_text(body, "dark_theme", "false").unwrap();
+        assert_eq!(light, r#"{"dark_theme":false,"policy":{"size":12,"enabled":true},"accent":"ocean"}"#);
+        let resized = edit_field_text(&light, "policy.size", "14").unwrap();
+        let resized: Json = serde_json::from_str(&resized).unwrap();
+        assert_eq!(resized["policy"], serde_json::json!({"size": 14, "enabled": true}));
+        assert_eq!(resized["accent"], "ocean");
+        let manual = edit_field_text(&light, "theme_source", "manual").unwrap();
+        assert!(manual.ends_with(r#","theme_source":"manual"}"#));
+        assert_eq!(edit_field_text(body, "missing.child", "x").unwrap(), body);
+        assert!(edit_field_text(body, "policy.size", "--").is_err());
+        assert!(edit_field_text(body, "policy.size.extra", "12").is_err());
     }
 }
