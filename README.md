@@ -57,7 +57,13 @@ key-name conventions to a control:
 | table column `provider` | cross-module enum | **select** (providers of the `ai-daemon` module — e.g. a roles `models` candidate chain); free text when the enum is empty |
 | nested object | — | collapsible subform (recursive) |
 
-## Desktop (VM) track — Plan 007, parity-hardened in Plan 010
+## ACE desktop runtime
+
+The installed Windows desktop supports AV and A2R. Settings obtains module rows and groups through the checked backend interface. When the app declares an external native backend, the desktop loads that library and surfaces a backend load error if the library is unavailable. The hybrid split backend serves 47 application routes through the native backend and seven terminal routes through checked AV dispatch. Terminal handles belong to the backend session. Releasing a session invalidates its handles.
+
+The `ace-candidate` installer can stage the Windows terminal runtime beside the desktop using `--terminal-runtime-dir`. Installation verification checks the terminal DLL and Ctrl-C helper against the recorded hashes.
+
+## Historical Desktop (VM) track — Plans 007 and 010
 
 The same `auto/` view sources build BOTH tracks (single source, no `*_vm`
 forks — one widget tree, two backends):
