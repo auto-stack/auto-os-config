@@ -540,7 +540,7 @@ pub fn fetch_config_safe_payload(id: &str) -> serde_json::Value {
     }
 }
 
-/// putConfigSafe 的前端契约载荷(旧配方写后 GET 验证;直写等价,{ok} 契约)。
+/// `putConfigSafe` returns the checked `OpRes` fields on every path.
 pub fn put_config_safe_payload(id: &str, body_text: &str) -> serde_json::Value {
     let parsed: serde_json::Result<serde_json::Value> =
         serde_json::from_str(body_text);
@@ -548,15 +548,15 @@ pub fn put_config_safe_payload(id: &str, body_text: &str) -> serde_json::Value {
         .map_err(|e| e.to_string())
         .and_then(|value| core::put_config_json(id, &value))
     {
-        Ok(_) => serde_json::json!({ "ok": true }),
+        Ok(_) => serde_json::json!({ "ok": true, "error": "" }),
         Err(_) => serde_json::json!({ "ok": false, "error": "Save failed (config unreadable after PUT)" }),
     }
 }
 
-/// deleteBlockSafe 的前端契约载荷:{ok} | {ok:false, error}。
+/// `deleteBlockSafe` returns the checked `OpRes` fields on every path.
 pub fn delete_block_safe_payload(id: &str, name: &str) -> serde_json::Value {
     match core::delete_block_json(id, name) {
-        Ok(_) => serde_json::json!({ "ok": true }),
+        Ok(_) => serde_json::json!({ "ok": true, "error": "" }),
         Err(_) => serde_json::json!({ "ok": false, "error": "Delete request failed" }),
     }
 }
@@ -649,15 +649,15 @@ pub fn fetch_entity_flat_payload(mid: &str, name: &str) -> serde_json::Value {
     }
 }
 
-/// createEntitySafe:{ok} | {ok:false, error:"Create failed"}。
+/// `createEntitySafe` reports the operation result and any error.
 pub fn create_entity_safe_payload(mid: &str, name: &str) -> serde_json::Value {
     match collection::create_entity_json(mid, name) {
-        Ok(_) => serde_json::json!({ "ok": true }),
+        Ok(_) => serde_json::json!({ "ok": true, "error": "" }),
         Err(_) => serde_json::json!({ "ok": false, "error": "Create failed" }),
     }
 }
 
-/// putEntitySafe:{ok} | {ok:false, error:"Save failed"}(body 为对象 JSON 文本)。
+/// `putEntitySafe` accepts a JSON object body and returns `OpRes`.
 pub fn put_entity_safe_payload(mid: &str, name: &str, body: &str, sidecar: &str) -> serde_json::Value {
     let parsed: serde_json::Result<serde_json::Value> = serde_json::from_str(body);
     let sidecar_opt = if sidecar.is_empty() { None } else { Some(sidecar) };
@@ -668,15 +668,15 @@ pub fn put_entity_safe_payload(mid: &str, name: &str, body: &str, sidecar: &str)
                 .map_err(|e| e.to_string())
         })
     {
-        Ok(_) => serde_json::json!({ "ok": true }),
+        Ok(_) => serde_json::json!({ "ok": true, "error": "" }),
         Err(_) => serde_json::json!({ "ok": false, "error": "Save failed" }),
     }
 }
 
-/// deleteEntitySafe:{ok} | {ok:false, error:"Delete failed"}。
+/// `deleteEntitySafe` reports the operation result and any error.
 pub fn delete_entity_safe_payload(mid: &str, name: &str) -> serde_json::Value {
     match collection::delete_entity_json(mid, name) {
-        Ok(_) => serde_json::json!({ "ok": true }),
+        Ok(_) => serde_json::json!({ "ok": true, "error": "" }),
         Err(_) => serde_json::json!({ "ok": false, "error": "Delete failed" }),
     }
 }
