@@ -18,6 +18,7 @@ use std::sync::Arc;
 pub mod collection;
 pub mod config_root;
 pub mod core;
+mod entry_model;
 pub mod project;
 pub mod registry;
 mod theme_preferences;
@@ -56,6 +57,7 @@ pub extern "Rust" fn auto_backend_register(reg: Arc<dyn BackendRegistry>) -> Res
     registry::register_module_queries(reg.as_ref());
     theme_preferences::register(reg.as_ref());
     project::register_json_queries(reg.as_ref());
+    entry_model::register(reg.as_ref());
 
     // T5:config get/put/delete-block(Shape A)。参数以 {"p":...} JSON 入。
     let fetch_cfg: BackendHostCallFn = Arc::new(|args: &str| {
@@ -702,7 +704,7 @@ pub fn load_enum_payload(url: &str) -> serde_json::Value {
             ("dir", 4) => core::enum_dir_json(segs[3]),
             ("self", 5) if segs[4] == "providers" => core::enum_self_providers_json(segs[3])
                 .unwrap_or_else(|_| serde_json::json!([])),
-            ("self", 7) if segs[4] == "models" => {
+            ("self", 6) if segs[4] == "models" => {
                 core::enum_self_models_json(segs[3], segs[5]).unwrap_or_else(|_| serde_json::json!([]))
             }
             _ => serde_json::json!([]),

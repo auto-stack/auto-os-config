@@ -369,7 +369,7 @@ pub(crate) fn register_json_queries(
     }
 }
 
-fn read_fragment(args: &Json, field: &str) -> Json {
+pub(super) fn read_fragment(args: &Json, field: &str) -> Json {
     args[field]
         .as_str()
         .and_then(|text| serde_json::from_str(text).ok())
@@ -391,7 +391,7 @@ fn json_len(value: &Json) -> usize {
     }
 }
 
-fn display_field(value: &Json) -> String {
+pub(super) fn display_field(value: &Json) -> String {
     match value {
         Json::String(text) => text.clone(),
         Json::Null => String::new(),
