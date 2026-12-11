@@ -30,7 +30,6 @@ use widgets: WallpaperPicker
 
 widget ConfigEditor(module_id: str, widgets: str) {
     msg Msg {
-        Init,
         Load,
         Save,
         ConfirmSaveYes,
@@ -52,6 +51,8 @@ widget ConfigEditor(module_id: str, widgets: str) {
         ConfirmDeleteYes,
         ConfirmDeleteNo
     }
+    // Load after the child is mounted so the host can resume its backend calls.
+    timer { Load (every_ms: 200, when: .loaded_once == false && .loading == false && .error == "") }
     model {
         var wallpapers_dir str = ""
         var body str = ""
@@ -379,49 +380,6 @@ widget ConfigEditor(module_id: str, widgets: str) {
     }
 
     on {
-        .Init -> {
-            .loading = true
-            .error = ""
-            var r = fetchConfigSafe(.module_id).wait
-            if r.ok {
-                .body = r.value
-                .wallpapers_dir = cfgField(.body, "cfg_wallpapers_dir").wait
-                .meta_file = metaFile(r.meta).wait
-                .dirty = false
-                .loaded_once = true
-                .status = "loaded"
-                let w = warmEnumsText(.body, .module_id).wait
-                var es = []
-                let n = entriesCount(.body).wait
-                var i = 0
-                loop {
-                    if i >= n {
-                        break
-                    }
-                    let ent = json.parse(entryAtW(.body, i, .module_id, .widgets).wait)
-                    es.push(ent)
-                    if ent.kind == "subform" {
-                        let sc = subCount(ent.frag).wait
-                        var j = 0
-                        loop {
-                            if j >= sc {
-                                break
-                            }
-                            es.push(json.parse(subAt(.body, ent.key, j, .module_id).wait))
-                            j = j + 1
-                        }
-                    }
-                    i = i + 1
-                }
-                .entries = es
-                .draft = ""
-            }
-            if r.ok == false {
-                .error = "Failed to load config"
-            }
-            .loading = false
-        }
-
         .Load -> {
             .loading = true
             .error = ""

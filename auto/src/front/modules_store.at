@@ -363,7 +363,7 @@ store Modules {
                 if .active_view_name == "desktop_page" {
                     DesktopCfg.Init(.active_id)
                 }
-                var gid = groupOfModule(.raw, id).wait
+                let gid = .modules[hit_idx].group.to_lower().replace(" ", "-")
                 if gid != "" {
                     var has = false
                     for x in .expanded {
