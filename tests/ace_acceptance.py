@@ -315,6 +315,7 @@ class OsConfigAceAcceptanceTests(unittest.TestCase):
         )
         cls.s1_states = package_states(cls.s1_ev) if cls.s1_ev else {}
         base = f"http://127.0.0.1:{cls.daemon_port}"
+        cls.modules_status, cls.modules = http_get_json(f"{base}/api/modules")
         get_status, get_body = http_get_json(f"{base}/api/config/desktop")
         assert get_status == 200, f"GET /api/config/desktop failed: {get_status} {get_body}"
         cls.s1_disk_cfg = dict(get_body.get("value") or {})
@@ -386,8 +387,27 @@ class OsConfigAceAcceptanceTests(unittest.TestCase):
     def test_01_cold_boot_and_isolated_config_read_write_persist(self) -> None:
         self.assertEqual(self.s1_rc, 0, f"session 1 failed:\n{self.s1_err}")
         self.assertEqual(self.s2_rc, 0, f"session 2 failed:\n{self.s2_err}")
-        self.assertIn("[back-proxy:checked-desktop] REQ GET /api/fetchModulesRaw", self.s1_err)
-        self.assertIn("[back-proxy:checked-desktop] REQ POST /api/fetchDesktopCfgSafe", self.s1_err)
+        if "[back-proxy:checked-desktop]" in self.s1_err:
+            self.assertIn("[back-proxy:checked-desktop] REQ GET /api/fetchModulesRaw", self.s1_err)
+            self.assertIn("[back-proxy:checked-desktop] REQ POST /api/fetchDesktopCfgSafe", self.s1_err)
+        else:
+            # In-process host calls do not pass through the HTTP proxy.
+            self.assertIn("[backend] auto-os-config-back: registering api endpoints into host bridge (form b)", self.s1_err)
+            self.assertEqual(self.modules_status, 200)
+            self.assertIsInstance(self.modules, list)
+            self.assertGreater(len(self.modules), 0)
+            self.assertEqual(len({m["id"] for m in self.modules}), len(self.modules))
+            for ev, states in ((self.s1_ev, self.s1_states), (self.s2_ev, self.s2_states)):
+                self.assertEqual(ev["engine"], "package")
+                self.assertEqual(ev["errors"], [])
+                self.assertEqual(json.loads(states["st_raw"]), self.modules)
+                actions = ev["sessions"][0]["package_actions"][0]
+                selectors = [a for a in actions if a["message"] == "SelectModule" and a["key"] == "onclick"]
+                self.assertEqual(len(selectors), len(self.modules))
+                self.assertTrue(all(not a["disabled"] for a in selectors))
+                self.assertEqual(states["st_active_view_name"], "desktop_page")
+                self.assertEqual(states["st_desk_module_id"], "desktop")
+            self.assertEqual(self.s1_states["st_desk_error"], "")
         self.assertEqual(self.s1_states.get("st_active_id"), "desktop")
         self.assertEqual(self.s1_states.get("st_error"), "")
         self.assertEqual(self.s1_states.get("st_cfg_dock_position"), "top")
