@@ -1,0 +1,107 @@
+---
+plan_id: OS-017
+status: drafting
+feature_name: "M3.5 S5b · Spark 设置中心与配置恢复（C07）"
+author: [Codex]
+created_at: 2026-12-20
+updated_at: 2026-12-20
+plan_revision: 1
+current_step: 0
+total_steps: 7
+supersedes_spec_components: []
+new_spec_components: [docs/specs/spark-settings-persistence.md]
+touched_goals: []
+affects: [auto-os-config, auto-os-config-back, auto-ui]
+---
+
+# OS-017 · M3.5 S5b · Spark 设置中心与配置恢复（C07）
+
+## 0. 变更摘要
+
+P1，隶属 `auto-os-config` 的 OS-017。使用真实 `os-config` 编辑器核对隔离目录、模块服务、合法修改、拒写保旧和重启回读。用户仅授权制定草案，未运行任何程序或改动配置。
+
+## 1. 目标
+
+用户修改桌面设置后，界面、磁盘与重启后的值一致。服务缺失、输入非法或写入中断时，原有效配置仍可读取，错误可见且恢复后能再次保存。保留现有平台的约定。
+
+## 2. 架构方案
+
+| 数据 | 路径 | 独立判据 |
+|---|---|---|
+| 模块目录 | 注册表 → HTTP 或进程内接口 → 侧栏和编辑器 | 实际模块 ID 唯一，所选模块与编辑器一致 |
+| 桌面字段 | `DesktopCfg` → `putConfigSafe` → `core.rs` → `apps/desktop/config.at` | 文件字节、独立解析、服务回读及新进程画面 |
+| 主题偏好 | 主题事件 → `theme_preferences.rs` → `autoos-ui.json` | 独立核模式、强调色和重启值，与桌面策略分别判断 |
+
+## 3. 技术栈
+
+Auto 前端、受检 AV 与 A2R、Rust cdylib、Axum、Cargo、Python、X11、RQHost。授权后按 [AutoOS §2.1](../../../auto-os/AGENTS.md) 在 `~/autostack/auto-os-config` 独立 `main` 实施。发布组合不随本案自动更新。
+
+## 4. 需求分析与背景调查
+
+- 依据 [M3.5 S5b](../../../auto-lang/docs/design/strategy/v06-m35-delivery-roadmap.md#s5b)、[C01 §3 C07](../../../auto-os/docs/specs/release/m3-release-app-scope.md)、[应用清单](../../../auto-os/docs/reports/m35-linux-product-inventory.md)、[配置规范](../specs/00-overview.md) 与 [外部后端](archive/011-daemon-auto-back.md)。
+- 产品 `e19d25fe51` 相对 AutoOS `2fd971f` 所锁 `1afc7198ae` 变更 README 与 `tests/ace_acceptance.py`，未改产品源码。按版本复核测试可用性，不能把后续测试假设为旧包已有。
+- `auto/pac.at` 指向 `../auto-os-config-back`，声明 `daemon: "autoos"`。`auto/src/front/desktop_store.at` 的 `Init/PickPosition/PickTransparency` 连接 `fetchDesktopCfgSafe/putConfigSafe`。`auto-os-config-back/src/lib.rs` 的 `auto_backend_register` 与 `src/main.rs` 分别承担桥接和 HTTP；`api.at::daemon_base` 读取 `AUTOOS_DAEMON`。核各轨实际装载的库、请求与绑定，不能由启动了服务推断请求一定经过它。
+- `config_root.rs` 优先 `AUTOOS_CONFIG_ROOT`，再取 USERPROFILE 或 HOME 下的 `.config/autoos`。C07 指定的默认目录与自定义 XDG 根不是同一约定。`core.rs::put_config_json` 处理桌面枚举校验和带锁合并，`write_file_module_inner` 尝试备份后原子写目标。备份失败与主文件提交失败须分开记录。
+
+## 5. 详细设计
+
+1. 冻结真实应用、AutoUI、语言仓、锁和后端 ABI。在隔离 HOME 下验证默认 `~/.config/autoos` 与显式 `AUTOOS_CONFIG_ROOT` 互不污染；另核 `AUTOOS_UI_STATE_PATH`。启动测试服务使用本轮端口和回环地址。不得使用真实个人配置、令牌或修改系统设置。
+2. 先核已选模块从注册到编辑器就绪的真实顺序。对照 `/api/modules`、`/api/config/desktop` 与 checked desktop 或进程内调用。缺库、错架构或服务不可达必须定位到实际消费路径，不能回落到其他用户服务。两窗口模式分别核宿主和退出。
+3. 保存时区分校验失败、读取失败、写入失败和已提交。核 `project.rs::write_file_body` 保留无关字段；以两个独立修改观察同一锁内的合并结果。恢复时先读原值，重试并重新启动验证。不能仅凭存在 `.bak` 判恢复成功。分别核 `dark_theme`、策略字段及独立主题偏好，不假定两个文件有跨文件事务。`theme_preferences.rs::state_path` 无显式覆盖时走本机数据目录，测试须将 `XDG_DATA_HOME` 也指向本轮独立目录。
+4. 盘点本期承诺的 B08 系统接口及适用设备，区分读取、保存意图与系统实际生效。对授权范围内已有的网络、音频、电源、输入法模块核可用性和不可用说明。需要真实系统变化的验证另列授权、隔离环境与回滚办法，本案不改宿主网络、电源或登录设置。
+
+### 规范增量
+
+| ID | 动作与目标 | 交付内容 | 验收 |
+|---|---|---|---|
+| SD-01 | add `docs/specs/spark-settings-persistence.md` | 补 Spark 的装载、配置根选择、持久化、失败恢复和设备适用范围 | AC-01～04 |
+
+计划合入后回填 S5b/C07 与双端交接；不改 OS pin、产品入选范围或其他模块的公开格式。
+
+## 6. 测试设计
+
+以下均为以后执行的命令。从产品根登记 `~/autostack/plan-artifacts/plan-017/auto-os-config/`，每轮独立 `P`、HOME、配置根、UI 文件、TMPDIR、XDG 和端口。清除继承的 USERPROFILE 和旧服务地址。`TOOL`、`DAEMON` 绑定本轮 SHA-256 与绝对路径，按 Cargo 实际产物核 ARM64 共享库及其依赖。先检查路径依赖与锁，再执行。
+
+```bash
+cargo build --locked --manifest-path auto-os-config-back/Cargo.toml --lib --bin auto-os-config-back-server --target-dir "$P/target"
+cargo test --locked --manifest-path auto-os-config-back/Cargo.toml --lib --target-dir "$P/target"
+AUTO_UI_TOOL_BIN="$TOOL" AUTOOS_DAEMON_BIN="$DAEMON" python3 -B -m unittest discover -s tests -p 'ace_acceptance.py' -v
+python3 -B tests/verify_spark_settings.py --root "$P" --mode "$MODE"
+```
+
+最后一项为 T-02 拟增入口。`MODE` 逐次取 `av-independent`、`av-rq`、`a2r-independent`、`a2r-rq`。先做模块与文件核验，再按 [UI-277](../../../auto-ui/docs/guides/spark-counter-matrix.md) 在已授权解锁时段核真实控件与重启。每格绑定进程、服务或库、窗口、输入和退出；组件脚本结果单列。
+
+| 用例 | 输入与判据 |
+|---|---|
+| V-01 | 冷启两个不同根，分别给同名模块不同值。核模块 ID、侧栏可选、加载路径和初值，切换后旧请求不能覆写新模块。 |
+| V-02 | 从 bottom 改 top，透明度 high，策略 Solarized/light，偏好 light/coral。读两个文件和 API。杀掉测试会话并以新进程重开，核值、无关字段和未选根均正确。 |
+| V-03 | 经 HTTP 提交非法 `dock_position`，经 UI 发 `PickTheme("bogus")`，分别核 400 与可见错误。桌面文件与偏好原字节不变。再送合法值确认能继续保存。 |
+| V-04 | 在隔离副本模拟拒写、写前中断、错误配置及两个写者修改不同字段。核旧文件未截断，恢复后可解析、可写且无关改动保留。另核偏好单独写失败，按实际提交状态显示。 |
+| V-05 | 错库或缺库、服务断开、RQ 失联分别跑相应入口。记录拒绝位置、错误反馈、重连后读取及子进程和端口回收。设备缺失与功能失败分列。 |
+
+## 7. 验收标准
+
+- AC-01 · work · V-01 在真实目标绑定正确模块、配置根和后端。
+- AC-02 · work · V-02 四格独立回读，桌面与主题两份证据齐备。
+- AC-03 · work · V-03、04 覆盖校验、写入、恢复与合并，能区别部分成功和全成功。
+- AC-04 · work · V-05 具名记录依赖、系统作用范围、错误恢复及交接。
+- AC-05 · review · 独立复核前后字节、端口及桥接身份、恢复证据与 SD-01。
+- AC-06 · merge · 冻结受影响并集、规范、重验范围、归档和清理已核。
+
+## 8. 执行步骤
+
+- [ ] T-01 · work · 核 §4 入口与实际后端、版本、B08 及设备清单。V-01、05 / AC-01、04。
+- [ ] T-02 · work · 接 T-01，在 `tests/` 补 Spark 驱动、隔离与身份断言，运行现有测试。V-01 / AC-01。
+- [ ] T-03 · work · 接 T-02，追实际编辑、验证、合并、落盘和 UI 回读，修复本仓缺口。V-02、03 / AC-02、03。
+- [ ] T-04 · work · 接 T-03，验证拒写、恢复、模块切换、服务和两个写者。V-03～05 / AC-03、04。
+- [ ] T-05 · work · 接 T-04，完成真窗四格与退出核验，登记 UI-278、OS-102 和 S5b。V-01～05 / AC-01～04。
+- [ ] T-06 · review · 独立重放一个写失败和一次重开。AC-05。
+- [ ] T-07 · merge · 核最终版本、复验、沉淀、归档和清理。AC-06。
+
+## 9. 复审记录
+
+2026-12-20 · stage: new · OS-017 r1 · outcome: pass（仅核草案）· next: 等待另行授权。0/7。所有 V 项未执行，后续保留首败、命令、时间和回放结论。
+
+## 10. 待澄清事项
+
+配置仓负责人在 T-01 联合 OS 核对本期应验的 B08 模块和进程内、服务两种入口的实际承诺。默认根变更、系统服务安装和未批准的真实系统写入不在本计划内。缺设备或未获现场条件不得计通过。
