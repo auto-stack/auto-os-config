@@ -63,13 +63,18 @@ fn file_module_path(id: &str) -> Result<(std::path::PathBuf, String), String> {
 /// 锁内写实现（调用方已持 `<target>.lock`）：`.bak` 从当前盘值原子拷贝，
 /// 再原子替换目标——备份与替换都不可能撕裂（PLAN-044；锁路径跨仓约定
 /// 单源 = auto-lang `src/state_file.rs` 模块头，桌面宿主 save() 同锁）。
-fn write_file_module_inner(path: &std::path::Path, new_content: &str) -> Result<(), String> {
+/// 返回 `Option<String>` 描述备份失败（主提交失败直接返回 `Err`）。
+fn write_file_module_inner(path: &std::path::Path, new_content: &str) -> Result<Option<String>, String> {
+    let mut backup_err = None;
     if let Ok(old) = std::fs::read(path) {
         let bak = std::path::PathBuf::from(format!("{}.bak", path.display()));
-        let _ = auto_host_runtime::state_file::atomic_write(&bak, &old);
+        if let Err(e) = auto_host_runtime::state_file::atomic_write(&bak, &old) {
+            backup_err = Some(format!("backup failed: {e}"));
+        }
     }
     auto_host_runtime::state_file::atomic_write(path, new_content.as_bytes())
-        .map_err(|e| format!("write failed: {e}"))
+        .map_err(|e| format!("write failed: {e}"))?;
+    Ok(backup_err)
 }
 
 /// Write a registered file module's content, with a `.bak` backup first
@@ -78,7 +83,8 @@ fn write_file_module_inner(path: &std::path::Path, new_content: &str) -> Result<
 fn write_file_module(id: &str, new_content: &str) -> Result<String, String> {
     let (path, rel) = file_module_path(id)?;
     auto_host_runtime::state_file::with_lock(&path, auto_host_runtime::state_file::LOCK_TIMEOUT, || {
-        write_file_module_inner(&path, new_content)
+        let _ = write_file_module_inner(&path, new_content)?;
+        Ok::<(), String>(())
     })
     .into_inner()?;
     Ok(rel)
@@ -126,33 +132,38 @@ pub fn put_config_json(id: &str, value: &serde_json::Value) -> Result<serde_json
     // PLAN-044：read→merge→write 整段 RMW 在 `<target>.lock` 内完成
     // （桌面宿主 save() 与本端点同一把锁，交错不再互相冲字段）。
     let (path, _rel) = file_module_path(id)?;
-    let written = auto_host_runtime::state_file::with_lock(
+    let (written, backup_err) = auto_host_runtime::state_file::with_lock(
         &path,
         auto_host_runtime::state_file::LOCK_TIMEOUT,
-        || -> Result<String, String> {
+        || -> Result<(String, Option<String>), String> {
             let (content, root, file) = read_file_module(id)?;
             let new_source =
                 project::write_file_body(&content, &root, value).map_err(|e| e.to_string())?;
-            write_file_module_inner(&path, &new_source)?;
-            Ok(file)
+            let bak_err = write_file_module_inner(&path, &new_source)?;
+            Ok((file, bak_err))
         },
     )
     .into_inner()?;
-    Ok(serde_json::json!({
+    let mut resp = serde_json::json!({
         "ok": true,
         "file": written,
+        "backup_ok": backup_err.is_none(),
         "note": "rewritten from AST; comments and original formatting are not preserved — see the .bak file"
-    }))
+    });
+    if let Some(err) = backup_err {
+        resp["backup_error"] = serde_json::Value::String(err);
+    }
+    Ok(resp)
 }
 
 /// `DELETE /api/config/:module_id/blocks/:name` — 结构化删块(.bak 先行)。
 pub fn delete_block_json(id: &str, name: &str) -> Result<serde_json::Value, String> {
     // PLAN-044：read→merge→write 整段 RMW 锁内完成（同 put_config_json）。
     let (path, _rel) = file_module_path(id)?;
-    let written = auto_host_runtime::state_file::with_lock(
+    let (written, backup_err) = auto_host_runtime::state_file::with_lock(
         &path,
         auto_host_runtime::state_file::LOCK_TIMEOUT,
-        || -> Result<String, String> {
+        || -> Result<(String, Option<String>), String> {
             let (content, root, file) = read_file_module(id)?;
             let new_source = project::delete_child_node(&content, &root, name).map_err(
                 |e| match e {
@@ -160,16 +171,21 @@ pub fn delete_block_json(id: &str, name: &str) -> Result<serde_json::Value, Stri
                     other => other.to_string(),
                 },
             )?;
-            write_file_module_inner(&path, &new_source)?;
-            Ok(file)
+            let bak_err = write_file_module_inner(&path, &new_source)?;
+            Ok((file, bak_err))
         },
     )
     .into_inner()?;
-    Ok(serde_json::json!({
+    let mut resp = serde_json::json!({
         "ok": true,
         "file": written,
+        "backup_ok": backup_err.is_none(),
         "note": "block deleted; original preserved in the .bak file"
-    }))
+    });
+    if let Some(err) = backup_err {
+        resp["backup_error"] = serde_json::Value::String(err);
+    }
+    Ok(resp)
 }
 
 /// `GET /api/modules` 的响应体:merged registry 摊平为侧栏条目数组。

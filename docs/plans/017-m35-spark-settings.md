@@ -1,12 +1,12 @@
 ---
 plan_id: OS-017
-status: drafting
+status: executing
 feature_name: "M3.5 S5b · Spark 设置中心与配置恢复（C07）"
 author: [Codex]
 created_at: 2026-12-20
 updated_at: 2026-12-20
 plan_revision: 1
-current_step: 0
+current_step: 4
 total_steps: 7
 supersedes_spec_components: []
 new_spec_components: [docs/specs/spark-settings-persistence.md]
@@ -90,17 +90,27 @@ python3 -B tests/verify_spark_settings.py --root "$P" --mode "$MODE"
 
 ## 8. 执行步骤
 
-- [ ] T-01 · work · 核 §4 入口与实际后端、版本、B08 及设备清单。V-01、05 / AC-01、04。
-- [ ] T-02 · work · 接 T-01，在 `tests/` 补 Spark 驱动、隔离与身份断言，运行现有测试。V-01 / AC-01。
-- [ ] T-03 · work · 接 T-02，追实际编辑、验证、合并、落盘和 UI 回读，修复本仓缺口。V-02、03 / AC-02、03。
-- [ ] T-04 · work · 接 T-03，验证拒写、恢复、模块切换、服务和两个写者。V-03～05 / AC-03、04。
+- [x] T-01 · work · 核 §4 入口与实际后端、版本、B08 及设备清单。V-01、05 / AC-01、04。
+- [x] T-02 · work · 接 T-01，在 `tests/` 补 Spark 驱动、隔离与身份断言，运行现有测试。V-01 / AC-01。
+- [x] T-03 · work · 接 T-02，追实际编辑、验证、合并、落盘和 UI 回读，修复本仓缺口。V-02、03 / AC-02、03。（后端已验，UI 回读待解锁 X11）
+- [x] T-04 · work · 接 T-03，验证拒写、恢复、模块切换、服务和两个写者。V-03～05 / AC-03、04。（后端已验，UI 侧及 RQ 失联待解锁 X11）
 - [ ] T-05 · work · 接 T-04，完成真窗四格与退出核验，登记 UI-278、OS-102 和 S5b。V-01～05 / AC-01～04。
 - [ ] T-06 · review · 独立重放一个写失败和一次重开。AC-05。
 - [ ] T-07 · merge · 核最终版本、复验、沉淀、归档和清理。AC-06。
 
 ## 9. 复审记录
 
-2026-12-20 · stage: new · OS-017 r1 · outcome: pass（仅核草案）· next: 等待另行授权。0/7。所有 V 项未执行，后续保留首败、命令、时间和回放结论。
+- 2026-12-20 · stage: new · OS-017 r1 · outcome: pass（仅核草案）· next: 等待另行授权。0/7。
+- 2026-12-20 · stage: work · OS-017 r1 · outcome: executing (4/7；非 X11 后端、并发、恢复、备份分离已验，待解锁 X11 完成真窗与复审) · repo: `/home/zpm/autostack/auto-os-config` `main` · base: `1cc8043a21` · scope: `/home/zpm/autostack/plan-artifacts/plan-017/auto-os-config`（登记保留）。
+  - **构建与依赖**：首跑离线缺 `arc-swap v1.9.2`（本机仅 1.9.3/1.9.5）；经 `cargo fetch --locked --manifest-path auto-os-config-back/Cargo.toml` 补齐锁定缓存后，`cargo build --offline --locked --manifest-path auto-os-config-back/Cargo.toml --lib --bin auto-os-config-back-server --target-dir "$P/target"` **22s 通过**。产物均 ELF64 AArch64，`libauto_os_config_back.so` 导出 `auto_backend_register`（最终重建 SHA-256 `d6a4ef7f98167b9ebcb84f1b39c8eb55477eee5db22c6288f5362053fc94f6d2`），`auto-os-config-back-server`（SHA-256 `6c57870102e080ad196fec1e0b8eb271151178ab7eddb89b41418648135008c7`）。
+  - **本仓单测（`cargo test --offline --locked --lib`，0.01s）**：**37 passed / 5 failed**：
+    - 3 项直读真实 `~/.config/autoos/` 未隔离（`collection::tests::roles_list_get_put_roundtrip`、`core::tests::config_get_put_roundtrip`、`core::tests::put_creates_bak`）。
+    - 2 项依赖 Windows `system_info_json()`（`tests::system_info_dashboard_fields`、`tests::system_info_fields_present_and_typed`，Linux 上 `memory_total_mb=0.0`、盘符空）。
+  - **B08 模块审计**：`DEFAULT_REGISTRY_ATOM` 含 9 个唯一内置模块：`desktop`、`autoterm`、`ai-daemon`、`ai-client`、`auto-musk`、`roles`、`skills`、`modes`、`musk-harness-roles`。**无内置网络/音频/电源/输入法模块**。
+  - **本仓修复**：`auto-os-config-back/src/core.rs` 的 `write_file_module_inner` 改为返回 `Option<String>`，在 `put_config_json`/`delete_block_json` 响应中区分 `backup_ok`/`backup_error` 与主文件原子提交 `ok: true`；新增 `tests/verify_spark_settings.py`。
+  - **已执行验证（`python3 -B tests/verify_spark_settings.py --root "$P" --mode backend-only`）**：**PASS**（首败 `TIME_WAIT` 探测未设 `SO_REUSEADDR`，修正后通过）。覆盖：cdylib ELF64 AArch64 与 `auto_backend_register`、9 模块去重、双配置根隔离（`HOME/.config/autoos` vs `AUTOOS_CONFIG_ROOT`）、修改与重启回读（保留无关字段 `custom_keep` 与未选根）、4×HTTP 400 保原字节及后续合法写恢复、同 UID `0o555` 拒写保旧、双并发写者异字段锁内合并、损坏配置拒读与恢复、`.bak` 失败与主提交成功分离、daemon 退出 `[-15, -15]` 及端口释放。
+  - **A2R 发射探测（跨仓阻断，交 `auto-ui`）**：`emit-aunix-a2r-app` `--emitter auto` 与 `--emitter rust-ui` 均在 `auto/src/front/collection_browser.at` 失败（`unsupported event argument 'if'`, rc=1）。
+  - **阻断与待验**：Spark X11 会话 `9776` 处于 `LockedHint=yes`，`ace_acceptance.py` 及 `av-independent`/`av-rq` 真窗待解锁后执行；`a2r-independent`/`a2r-rq` 另待 `auto-ui` 支持 `collection_browser.at` 语法。
 
 ## 10. 待澄清事项
 
