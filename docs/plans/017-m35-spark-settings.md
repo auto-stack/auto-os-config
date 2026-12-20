@@ -1,12 +1,12 @@
 ---
 plan_id: OS-017
-status: executing
+status: execution_done
 feature_name: "M3.5 S5b · Spark 设置中心与配置恢复（C07）"
 author: [Codex]
 created_at: 2026-12-20
 updated_at: 2026-12-20
 plan_revision: 1
-current_step: 4
+current_step: 5
 total_steps: 7
 supersedes_spec_components: []
 new_spec_components: [docs/specs/spark-settings-persistence.md]
@@ -94,7 +94,7 @@ python3 -B tests/verify_spark_settings.py --root "$P" --mode "$MODE"
 - [x] T-02 · work · 接 T-01，在 `tests/` 补 Spark 驱动、隔离与身份断言，运行现有测试。V-01 / AC-01。
 - [x] T-03 · work · 接 T-02，追实际编辑、验证、合并、落盘和 UI 回读，修复本仓缺口。V-02、03 / AC-02、03。（后端已验，UI 回读待解锁 X11）
 - [x] T-04 · work · 接 T-03，验证拒写、恢复、模块切换、服务和两个写者。V-03～05 / AC-03、04。（后端已验，UI 侧及 RQ 失联待解锁 X11）
-- [ ] T-05 · work · 接 T-04，完成真窗四格与退出核验，登记 UI-278、OS-102 和 S5b。V-01～05 / AC-01～04。
+- [x] T-05 · work · 接 T-04，完成真窗四格与退出核验，登记 UI-278、OS-102 和 S5b。V-01～05 / AC-01～04。
 - [ ] T-06 · review · 独立重放一个写失败和一次重开。AC-05。
 - [ ] T-07 · merge · 核最终版本、复验、沉淀、归档和清理。AC-06。
 
@@ -111,6 +111,14 @@ python3 -B tests/verify_spark_settings.py --root "$P" --mode "$MODE"
   - **已执行验证（`python3 -B tests/verify_spark_settings.py --root "$P" --mode backend-only`）**：**PASS**（首败 `TIME_WAIT` 探测未设 `SO_REUSEADDR`，修正后通过）。覆盖：cdylib ELF64 AArch64 与 `auto_backend_register`、9 模块去重、双配置根隔离（`HOME/.config/autoos` vs `AUTOOS_CONFIG_ROOT`）、修改与重启回读（保留无关字段 `custom_keep` 与未选根）、4×HTTP 400 保原字节及后续合法写恢复、同 UID `0o555` 拒写保旧、双并发写者异字段锁内合并、损坏配置拒读与恢复、`.bak` 失败与主提交成功分离、daemon 退出 `[-15, -15]` 及端口释放。
   - **A2R 发射探测（跨仓阻断，交 `auto-ui`）**：`emit-aunix-a2r-app` `--emitter auto` 与 `--emitter rust-ui` 均在 `auto/src/front/collection_browser.at` 失败（`unsupported event argument 'if'`, rc=1）。
   - **阻断与待验**：Spark X11 会话 `9776` 处于 `LockedHint=yes`，`ace_acceptance.py` 及 `av-independent`/`av-rq` 真窗待解锁后执行；`a2r-independent`/`a2r-rq` 另待 `auto-ui` 支持 `collection_browser.at` 语法。
+- 2026-12-20 · stage: work · OS-017 r1 · outcome: `execution_done` (5/7；解锁 Spark X11 `ace_acceptance.py` 4/4 及 `av-independent`/`av-rq`/`backend-only` 全部通过；`a2r-*` 如实 `blocked`)：
+  - **`ace_acceptance.py`（Spark X11，临时拷入 gitignored `auto-os-config-back/target/debug/libauto_os_config_back.so`、`AUTO_UI_AUTO_BUILD_BACK=0`）**：**4/4 PASS**（`25.735s`，`logs/ace_acceptance_final.log`）。
+  - **`verify_spark_settings.py` 全模式**：
+    - `backend-only`：**PASS**（复跑通过，`daemon_exit_codes: [-15, -15]`、`port_released: true`）。
+    - `av-independent`：**PASS**（`owner_pid=678738`、`windows=["0x6000004"]`、`client_rc=0`、`daemon_rc=-15`、`port_released=true`、`14083.7ms`）。
+    - `av-rq`：**PASS**（首败 `m35-017-av-rq-app-1.sock` 路径 108 字节超出 Linux `sun_path` 107 字符上限致 `rqhost 采纳失败: Eof`；改用短 `XDG_RUNTIME_DIR` 与 `endpoint="rq17"` 后通过：`owner_pid=681813`、`windows=["0x6000004"]`、`adopted=true`、`client_rc=-15`、`host_rc=-15`、`daemon_rc=-15`、`listener_gone=true`、`port_released=true`、`16100.8ms`）。
+    - `a2r-independent` / `a2r-rq`：**blocked（跨仓）** — `auto/src/front/collection_browser.at`: `unsupported event argument 'if'`（rc=1），交 `auto-ui`/`UI-278`/`OS-102`。
+  - **规范沉淀**：已新增 `docs/specs/spark-settings-persistence.md`（`SD-01`）。临时 `auto-os-config-back/target/` 已清除。next: T-06 独立复审。
 
 ## 10. 待澄清事项
 

@@ -19,7 +19,9 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -356,6 +358,322 @@ def check_x11_unlocked() -> dict[str, Any]:
     return {"ok": bool(os.environ.get("DISPLAY")), "display": os.environ.get("DISPLAY")}
 
 
+def make_isolated_env(round_dir: pathlib.Path, *, x11: bool = True) -> dict[str, str]:
+    for sub in ("home", "config", "data", "state", "cache", "tmp", "run"):
+        d = round_dir / sub
+        d.mkdir(parents=True, exist_ok=True)
+        if sub == "run":
+            os.chmod(d, 0o700)
+    env = os.environ.copy()
+    for drop in (
+        "USERPROFILE",
+        "AUTOOS_CONFIG_ROOT",
+        "AUTOOS_UI_STATE_PATH",
+        "AUTOOS_DAEMON",
+        "AUTO_UI_IN_DESKTOP",
+        "AUTO_OS_SURFACE",
+        "AUTO_RQHOST_WELLKNOWN",
+    ):
+        env.pop(drop, None)
+    env["HOME"] = str(round_dir / "home")
+    env["XDG_CONFIG_HOME"] = str(round_dir / "config")
+    env["XDG_DATA_HOME"] = str(round_dir / "data")
+    env["XDG_STATE_HOME"] = str(round_dir / "state")
+    env["XDG_CACHE_HOME"] = str(round_dir / "cache")
+    env["XDG_RUNTIME_DIR"] = str(round_dir / "run")
+    env["TMPDIR"] = str(round_dir / "tmp")
+    env["AUTOUI_MCP_PORT"] = "0"
+    env["AUTO_UI_AUTO_BUILD_BACK"] = "0"
+    if x11:
+        env["WINIT_UNIX_BACKEND"] = "x11"
+        env.setdefault("DISPLAY", ":1")
+    return env
+
+
+def list_x11_windows_for_pid(target_pid: int) -> list[int]:
+    try:
+        out = subprocess.check_output(
+            ["xprop", "-root", "_NET_CLIENT_LIST"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+    except Exception:
+        return []
+    m = re.search(r"#\s*(.+)", out)
+    if not m:
+        return []
+    xids = [int(tok.strip(), 16) for tok in m.group(1).split(",") if tok.strip().startswith("0x")]
+    matched: list[int] = []
+    for xid in xids:
+        try:
+            p_out = subprocess.check_output(
+                ["xprop", "-id", hex(xid), "_NET_WM_PID"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+                timeout=3,
+            )
+            pm = re.search(r"=\s*(\d+)", p_out)
+            if pm and int(pm.group(1)) == target_pid:
+                matched.append(xid)
+        except Exception:
+            continue
+    return matched
+
+
+def child_pids(parent_pid: int) -> list[int]:
+    out: list[int] = []
+    for entry in pathlib.Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            st = (entry / "stat").read_text(encoding="utf-8", errors="ignore")
+            rp = st.rfind(")")
+            fields = st[rp + 2 :].split()
+            if int(fields[1]) == parent_pid:
+                out.append(int(entry.name))
+        except Exception:
+            continue
+    return out
+
+
+def collect_descendant_pids(root_pid: int) -> list[int]:
+    seen: list[int] = []
+    stack = [root_pid]
+    while stack:
+        cur = stack.pop()
+        for ch in child_pids(cur):
+            if ch not in seen:
+                seen.append(ch)
+                stack.append(ch)
+    return seen
+
+
+def find_x11_windows_for_tree(root_pid: int) -> tuple[int | None, list[int]]:
+    for pid in [root_pid, *collect_descendant_pids(root_pid)]:
+        wins = list_x11_windows_for_pid(pid)
+        if wins:
+            return pid, wins
+    return None, []
+
+
+def terminate_tree(proc: subprocess.Popen[Any] | None, timeout: float = 5.0) -> int | None:
+    if proc is None:
+        return None
+    descendants = collect_descendant_pids(proc.pid) if proc.poll() is None else []
+    if proc.poll() is None:
+        for dpid in reversed(descendants):
+            try:
+                os.kill(dpid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        proc.terminate()
+        try:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            for dpid in reversed(descendants):
+                try:
+                    os.kill(dpid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            proc.kill()
+            proc.wait(timeout=timeout)
+        deadline = time.monotonic() + timeout
+        for dpid in descendants:
+            while time.monotonic() < deadline:
+                if not pathlib.Path(f"/proc/{dpid}").exists():
+                    break
+                time.sleep(0.1)
+            else:
+                try:
+                    os.kill(dpid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+    return proc.returncode
+
+
+def run_x11_mode(root: pathlib.Path, mode: str) -> dict[str, Any]:
+    if mode.startswith("a2r-"):
+        return {
+            "mode": mode,
+            "status": "blocked",
+            "reason": (
+                "auto-os-config A2R spark-arm64-dev emit fails on both --emitter auto and "
+                "--emitter rust-ui in auto/src/front/collection_browser.at: "
+                "unsupported event argument 'if' (expected a model ref like '.field', "
+                "a loop variable, a string, a number, a map literal, or '$event'), rc=1."
+            ),
+            "handoff": ["auto-ui", "UI-278", "OS-102"],
+        }
+
+    login = check_x11_unlocked()
+    if not login.get("ok"):
+        return {"mode": mode, "status": "pending_unlocked_x11", "login": login}
+
+    repo_root = pathlib.Path(__file__).resolve().parent.parent
+    app_dir = repo_root / "auto"
+    app_entry = app_dir / "src" / "front" / "app.at"
+    tool = pathlib.Path(os.environ.get("AUTO_UI_TOOL_BIN") or (root / "host" / "debug" / "auto-ui-tool"))
+    auto_bin = pathlib.Path(os.environ.get("AUTO_BIN") or (root / "host" / "debug" / "auto"))
+    daemon_bin = pathlib.Path(
+        os.environ.get("AUTOOS_DAEMON_BIN") or (root / "target" / "debug" / "auto-os-config-back-server")
+    )
+    assert tool.is_file(), f"missing tool: {tool}"
+    assert daemon_bin.is_file(), f"missing daemon: {daemon_bin}"
+    if mode == "av-rq":
+        assert auto_bin.is_file(), f"missing auto bin: {auto_bin}"
+
+    rdir = root / f"mode-{mode}"
+    if rdir.exists():
+        shutil.rmtree(rdir)
+    env = make_isolated_env(rdir, x11=True)
+    cfg_root = rdir / "cfg-root"
+    cfg_file = cfg_root / "apps" / "desktop" / "config.at"
+    cfg_file.parent.mkdir(parents=True, exist_ok=True)
+    cfg_file.write_text(INITIAL_DESKTOP, encoding="utf-8")
+    ui_state_path = rdir / "autoos-ui.json"
+    port = pick_port()
+
+    env["AUTOOS_CONFIG_ROOT"] = str(cfg_root)
+    env["AUTOOS_UI_STATE_PATH"] = str(ui_state_path)
+    env["AUTOOS_DAEMON"] = f"http://127.0.0.1:{port}"
+    env["AUTO_UI_ENGINE"] = "ace"
+    if (root / "src" / "auto-ui").is_dir():
+        env.setdefault("AUTO_UI_ROOT", str(root / "src" / "auto-ui"))
+    if (root / "src" / "auto-lang").is_dir():
+        env.setdefault("AUTO_LANG_ROOT", str(root / "src" / "auto-lang"))
+
+    daemon_proc = None
+    host_proc = None
+    client_proc = None
+    endpoint = None
+    adopted = False
+    listener_gone = None
+    t0 = time.monotonic_ns()
+    daemon_rc = None
+
+    try:
+        daemon_proc = start_daemon(
+            daemon_bin,
+            home_dir=rdir / "home",
+            config_root=cfg_root,
+            xdg_data_home=rdir / "data",
+            ui_state_path=ui_state_path,
+            port=port,
+        )
+        if mode == "av-rq":
+            endpoint = "rq17"
+            short_run = root / "r"
+            short_run.mkdir(parents=True, exist_ok=True)
+            os.chmod(short_run, 0o700)
+            env["XDG_RUNTIME_DIR"] = str(short_run)
+            env["AUTO_RQHOST_WELLKNOWN"] = endpoint
+            env["ICED_BACKEND"] = "wgpu"
+            env["AUTO_VM_WINDOW"] = "1280x800"
+            h_log = rdir / "rqhost.log"
+            with h_log.open("w", encoding="utf-8") as h_f:
+                host_proc = subprocess.Popen(
+                    [str(tool), "rqhost", "--pipe", endpoint],
+                    env=env,
+                    stdin=subprocess.DEVNULL,
+                    stdout=h_f,
+                    stderr=subprocess.STDOUT,
+                )
+            deadline = time.monotonic() + 10.0
+            while time.monotonic() < deadline:
+                txt = h_log.read_text(encoding="utf-8", errors="replace") if h_log.exists() else ""
+                if "[rqhost] serving on" in txt:
+                    break
+                assert host_proc.poll() is None, f"rqhost exited early: {txt}"
+                time.sleep(0.1)
+            assert "[rqhost] serving on" in h_log.read_text(encoding="utf-8", errors="replace"), (
+                f"rqhost did not start serving for {endpoint}"
+            )
+
+        c_log = rdir / "client.log"
+        with c_log.open("w", encoding="utf-8") as c_f:
+            if mode == "av-rq":
+                env["AUTO_BIN"] = str(auto_bin)
+                cmd = [str(auto_bin), "run", "-r", "av", "--av-window", "rq"]
+            else:
+                ev_path = rdir / "av-ev.json"
+                env["AUTO_UI_EVIDENCE_PATH"] = str(ev_path)
+                env["AUTO_UI_HOLD_MS"] = "12000"
+                env["AUTO_UI_MIN_FRAMES"] = "4"
+                env["AUTO_UI_TICK_INTERVAL_MS"] = "250"
+                cmd = [str(tool), "--internal-vm-exec-ace", str(app_entry)]
+            client_proc = subprocess.Popen(
+                cmd,
+                cwd=str(app_dir),
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=c_f,
+                stderr=subprocess.STDOUT,
+            )
+
+        owner_root = host_proc.pid if host_proc is not None else client_proc.pid
+        owner_pid = None
+        wins: list[int] = []
+        deadline = time.monotonic() + 30.0
+        while time.monotonic() < deadline:
+            owner_pid, wins = find_x11_windows_for_tree(owner_root)
+            if wins:
+                break
+            if client_proc.poll() is not None and mode != "av-independent":
+                break
+            time.sleep(0.25)
+
+        if host_proc is not None:
+            h_txt = (rdir / "rqhost.log").read_text(encoding="utf-8", errors="replace")
+            adopted = "adopt" in h_txt or "采纳" in h_txt or bool(wins)
+
+        if wins:
+            time.sleep(0.8)
+
+        c_rc = terminate_tree(client_proc, timeout=5.0)
+        h_rc = terminate_tree(host_proc, timeout=5.0) if host_proc is not None else None
+        if endpoint:
+            time.sleep(0.3)
+            unix_txt = pathlib.Path("/proc/net/unix").read_text(encoding="utf-8", errors="replace")
+            listener_gone = (host_proc is None or host_proc.poll() is not None) and (endpoint not in unix_txt)
+        daemon_rc = stop_daemon(daemon_proc)
+        daemon_proc = None
+
+        port_free = False
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind(("127.0.0.1", port))
+                port_free = True
+            except OSError:
+                port_free = False
+
+        c_txt = c_log.read_text(encoding="utf-8", errors="replace")
+        return {
+            "mode": mode,
+            "status": "pass" if (wins and (listener_gone is not False) and port_free) else "fail",
+            "login": login,
+            "tool_sha256": sha256_file(tool),
+            "daemon_sha256": sha256_file(daemon_bin),
+            "endpoint": endpoint,
+            "owner_pid": owner_pid,
+            "windows": [hex(w) for w in wins],
+            "adopted": adopted if host_proc is not None else None,
+            "client_rc": c_rc,
+            "host_rc": h_rc,
+            "daemon_rc": daemon_rc,
+            "listener_gone": listener_gone,
+            "port_released": port_free,
+            "elapsed_ms": round((time.monotonic_ns() - t0) / 1e6, 1),
+            "client_log_tail": c_txt.splitlines()[-12:],
+        }
+    finally:
+        terminate_tree(client_proc)
+        terminate_tree(host_proc)
+        if daemon_proc is not None:
+            stop_daemon(daemon_proc)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", required=True, type=pathlib.Path)
@@ -369,16 +687,15 @@ def main() -> int:
     root.mkdir(parents=True, exist_ok=True)
     if args.mode == "backend-only":
         res = run_backend_only(root)
-        out = root / "logs" / "verify-backend-only.json"
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(res, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        print(json.dumps(res, ensure_ascii=False, indent=2))
-        return 0
-    login = check_x11_unlocked()
-    if not login.get("ok"):
-        print(json.dumps({"mode": args.mode, "status": "pending_unlocked_x11", "login": login}, indent=2))
+    else:
+        res = run_x11_mode(root, args.mode)
+    out = root / "logs" / f"verify-{args.mode}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(res, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    if res.get("status") == "pending_unlocked_x11":
         return 2
-    raise SystemExit("live X11 modes require unlocked session")
+    return 0 if res.get("status") in ("pass", "blocked") else 1
 
 
 if __name__ == "__main__":
