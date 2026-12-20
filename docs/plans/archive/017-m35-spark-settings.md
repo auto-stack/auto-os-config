@@ -1,12 +1,12 @@
 ---
 plan_id: OS-017
-status: execution_done
+status: archived
 feature_name: "M3.5 S5b · Spark 设置中心与配置恢复（C07）"
 author: [Codex]
 created_at: 2026-12-20
 updated_at: 2026-12-20
 plan_revision: 1
-current_step: 5
+current_step: 7
 total_steps: 7
 supersedes_spec_components: []
 new_spec_components: [docs/specs/spark-settings-persistence.md]
@@ -34,11 +34,11 @@ P1，隶属 `auto-os-config` 的 OS-017。使用真实 `os-config` 编辑器核�
 
 ## 3. 技术栈
 
-Auto 前端、受检 AV 与 A2R、Rust cdylib、Axum、Cargo、Python、X11、RQHost。授权后按 [AutoOS §2.1](../../../auto-os/AGENTS.md) 在 `~/autostack/auto-os-config` 独立 `main` 实施。发布组合不随本案自动更新。
+Auto 前端、受检 AV 与 A2R、Rust cdylib、Axum、Cargo、Python、X11、RQHost。授权后按 [AutoOS §2.1](../../../../auto-os/AGENTS.md) 在 `~/autostack/auto-os-config` 独立 `main` 实施。发布组合不随本案自动更新。
 
 ## 4. 需求分析与背景调查
 
-- 依据 [M3.5 S5b](../../../auto-lang/docs/design/strategy/v06-m35-delivery-roadmap.md#s5b)、[C01 §3 C07](../../../auto-os/docs/specs/release/m3-release-app-scope.md)、[应用清单](../../../auto-os/docs/reports/m35-linux-product-inventory.md)、[配置规范](../specs/00-overview.md) 与 [外部后端](archive/011-daemon-auto-back.md)。
+- 依据 [M3.5 S5b](../../../../auto-lang/docs/design/strategy/v06-m35-delivery-roadmap.md#s5b)、[C01 §3 C07](../../../../auto-os/docs/specs/release/m3-release-app-scope.md)、[应用清单](../../../../auto-os/docs/reports/m35-linux-product-inventory.md)、[配置规范](../../specs/00-overview.md) 与 [外部后端](011-daemon-auto-back.md)。
 - 产品 `e19d25fe51` 相对 AutoOS `2fd971f` 所锁 `1afc7198ae` 变更 README 与 `tests/ace_acceptance.py`，未改产品源码。按版本复核测试可用性，不能把后续测试假设为旧包已有。
 - `auto/pac.at` 指向 `../auto-os-config-back`，声明 `daemon: "autoos"`。`auto/src/front/desktop_store.at` 的 `Init/PickPosition/PickTransparency` 连接 `fetchDesktopCfgSafe/putConfigSafe`。`auto-os-config-back/src/lib.rs` 的 `auto_backend_register` 与 `src/main.rs` 分别承担桥接和 HTTP；`api.at::daemon_base` 读取 `AUTOOS_DAEMON`。核各轨实际装载的库、请求与绑定，不能由启动了服务推断请求一定经过它。
 - `config_root.rs` 优先 `AUTOOS_CONFIG_ROOT`，再取 USERPROFILE 或 HOME 下的 `.config/autoos`。C07 指定的默认目录与自定义 XDG 根不是同一约定。`core.rs::put_config_json` 处理桌面枚举校验和带锁合并，`write_file_module_inner` 尝试备份后原子写目标。备份失败与主文件提交失败须分开记录。
@@ -69,7 +69,7 @@ AUTO_UI_TOOL_BIN="$TOOL" AUTOOS_DAEMON_BIN="$DAEMON" python3 -B -m unittest disc
 python3 -B tests/verify_spark_settings.py --root "$P" --mode "$MODE"
 ```
 
-最后一项为 T-02 拟增入口。`MODE` 逐次取 `av-independent`、`av-rq`、`a2r-independent`、`a2r-rq`。先做模块与文件核验，再按 [UI-277](../../../auto-ui/docs/guides/spark-counter-matrix.md) 在已授权解锁时段核真实控件与重启。每格绑定进程、服务或库、窗口、输入和退出；组件脚本结果单列。
+最后一项为 T-02 拟增入口。`MODE` 逐次取 `av-independent`、`av-rq`、`a2r-independent`、`a2r-rq`。先做模块与文件核验，再按 [UI-277](../../../../auto-ui/docs/guides/spark-counter-matrix.md) 在已授权解锁时段核真实控件与重启。每格绑定进程、服务或库、窗口、输入和退出；组件脚本结果单列。
 
 | 用例 | 输入与判据 |
 |---|---|
@@ -95,8 +95,8 @@ python3 -B tests/verify_spark_settings.py --root "$P" --mode "$MODE"
 - [x] T-03 · work · 接 T-02，追实际编辑、验证、合并、落盘和 UI 回读，修复本仓缺口。V-02、03 / AC-02、03。（后端已验，UI 回读待解锁 X11）
 - [x] T-04 · work · 接 T-03，验证拒写、恢复、模块切换、服务和两个写者。V-03～05 / AC-03、04。（后端已验，UI 侧及 RQ 失联待解锁 X11）
 - [x] T-05 · work · 接 T-04，完成真窗四格与退出核验，登记 UI-278、OS-102 和 S5b。V-01～05 / AC-01～04。
-- [ ] T-06 · review · 独立重放一个写失败和一次重开。AC-05。
-- [ ] T-07 · merge · 核最终版本、复验、沉淀、归档和清理。AC-06。
+- [x] T-06 · review · 独立重放一个写失败和一次重开。AC-05。
+- [x] T-07 · merge · 核最终版本、复验、沉淀、归档和清理。AC-06。
 
 ## 9. 复审记录
 
@@ -119,6 +119,8 @@ python3 -B tests/verify_spark_settings.py --root "$P" --mode "$MODE"
     - `av-rq`：**PASS**（首败 `m35-017-av-rq-app-1.sock` 路径 108 字节超出 Linux `sun_path` 107 字符上限致 `rqhost 采纳失败: Eof`；改用短 `XDG_RUNTIME_DIR` 与 `endpoint="rq17"` 后通过：`owner_pid=681813`、`windows=["0x6000004"]`、`adopted=true`、`client_rc=-15`、`host_rc=-15`、`daemon_rc=-15`、`listener_gone=true`、`port_released=true`、`16100.8ms`）。
     - `a2r-independent` / `a2r-rq`：**blocked（跨仓）** — `auto/src/front/collection_browser.at`: `unsupported event argument 'if'`（rc=1），交 `auto-ui`/`UI-278`/`OS-102`。
   - **规范沉淀**：已新增 `docs/specs/spark-settings-persistence.md`（`SD-01`）。临时 `auto-os-config-back/target/` 已清除。next: T-06 独立复审。
+- 2026-12-20 · stage: review · OS-017 r1 · outcome: **`pass`** · reviewer: `3b45389d-2fc7-4dcc-b226-8fdd962b1aa6` · reviewed_commit: `4799340a6f7976a66476cbc9786af11d25695fa2` · 0 项阻断发现（4 项非阻断观察已记入 [plan-017.md](../../reviews/plan-017.md)）。
+- 2026-12-20 · stage: merge · OS-017 r1 · outcome: **`archived` (7/7)** · 规范 [spark-settings-persistence.md](../../specs/spark-settings-persistence.md)（`SD-01`）与交付报告 [plan-017.md](../../reports/plan-017.md) 已落盘；`ace_acceptance` 4/4、`backend-only`、`av-independent`、`av-rq`（`rq17`）通过；`a2r-*` 如实 `blocked` 移交 `auto-ui`/`UI-278`/`OS-102`。路线已回填，仓外材料 `plan-017/auto-os-config` 已按策略清理并登记 SHA-256。
 
 ## 10. 待澄清事项
 
