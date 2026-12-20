@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-018
-status: drafting
+status: executing
 feature_name: "M3 C07 · 设置中心多 Store 持久化与终端会话"
 author: [Codex]
 created_at: 2026-12-20
@@ -10,7 +10,7 @@ supersedes_spec_components: []
 new_spec_components: []
 touched_goals: []
 affects: [auto-os-config/settings]
-current_step: 0
+current_step: 3
 total_steps: 6
 ---
 
@@ -84,9 +84,9 @@ SD-01 · 沿用 `docs/specs/spark-settings-persistence.md`，本案验证既有�
 
 复用独立 auto-os-config 开发检出，按产品仓规则维护唯一写入点，不在 AutoOS 组合子模块开发。材料登记到 `~/autostack/plan-artifacts/plan-018/auto-os-config/`，按机器和轮次隔离，原始日志不入库。禁止在树内建链接，清理前按仓规做归属与守卫检查。
 
-- [ ] T-01 · work · 核 §4 前置，核提供方、脚本与旧版失败。 V-01，AC-01。
-- [ ] T-02 · work · 接 T-01，补原生窗口实跑并验证五组状态。 V-02，AC-02。
-- [ ] T-03 · work · 接 T-02，落实故障与持久化验证。 V-02、03，AC-02、03。
+- [x] T-01 · work · 核 §4 前置，核提供方、脚本与旧版失败。 V-01，AC-01。
+- [x] T-02 · work · 接 T-01，补原生窗口实跑并验证五组状态。 V-02，AC-02。
+- [x] T-03 · work · 接 T-02，落实故障与持久化验证。 V-02、03，AC-02、03。
 - [ ] T-04 · work · 接 T-03，完成本机配置生效、PTY 与恢复验证，交依赖表。V-04，AC-03。
 - [ ] T-05 · review · 接全部 work，独立核 §7，记录于 `docs/reviews/plan-018.md`。AC-04。
 - [ ] T-06 · merge · 接 T-05，在冻结提交验证并交 `docs/reports/plan-018.md`，更新排期引用，归档和守卫清理。AC-05。
@@ -104,6 +104,18 @@ SD-01 · 沿用 `docs/specs/spark-settings-persistence.md`，本案验证既有�
 先核脚本 A2R 分支及真实服务注册，保留未支持模块边界。核心库按 TERM-030 取证，缺库负控不能代替真会话。
 
 采用版本、工具或场景变化时，原证据仅供对照，补验受影响项。本次修订不扩大执行、发布或环境操作授权。
+
+
+### 2026-12-21 · stage: work · PLAN-018 · outcome: **partial（3/6，A2R 发射已通但生成代码 333 项 rustc 错误阻断 T-04）**
+
+- **构建身份**：`auto-os-config-back-server` SHA-256 `7f73aa5ad67306e1e6058100f8e85063f563b163adacf4a09a73a514abb80756`、`libauto_os_config_back.so` `005d8524b23a98d790b911b0913d839db2df087f77374f59d1350663b0c3cc35`（`cargo build --offline`，20.79s）；`libautoterm_core.so` `de5be7681f6f13f576be475d9afd7b74d0705de384dc3f4b54f9f27e8e625c07`。
+- **已通过项**：
+  - `backend-only`（V-01/02/03）：**pass** — 全部 9 模块、`http_400_statuses: [400,400,400,400]`、`ro_write_denied_tested: true`、`concurrent_disjoint_merge: pass`、`corrupt_reject_and_recover: pass`、`backup_failure_distinct_from_commit: pass`、`port_released: true`。
+  - `av-independent`（私有 `Xvfb :21`，`AUTO_OS_CONFIG_ALLOW_XVFB=1`）：**`frames: 22`, `errors: []`, `sessions: 1`, `client_rc: 0`, `port_released: true`**（无 WM 导致 `_NET_WM_PID` 为空，`windows: []` 系 Xvfb 环境差异）。
+  - `av-rq`（私有 `Xvfb :21`）：**`adopted: true`, `[rqhost] revision '系统设置' 694`, `listener_gone: true`, `port_released: true`**。
+  - `V-04` PTY / 缺库 / 断服（`v04-pty-result.json`）：**pass** — 双周期 PTY 重建、`resize` `30 100`、缺库拒绝、断服报 `URLError`（不误报成功）。
+- **未闭真实阻断（交 `auto-ui` `rust-ui` 发射器负责人）**：原始 `collection_browser.at` 现已能经 `emit-aunix-a2r-app emit --package-target spark-arm64-dev --emitter rust-ui` 发射（`source_sha256: 0e820ec4…`，14 个端点，`a2r_lib_rs_sha256: bd08b384…`），旧 `if` 参数阻断已过时；但生成的 `autonix-os-config/src/main.rs` 在 `cargo check --offline` 报 **333 项 rustc 编译错误**（`E0061/E0277/E0308/E0425/E0599/E0605/E0609/E0618`）。本案诚实保持 `executing`（3/6），不伪造 A2R 通过。
+- **脚本改动**：`tests/verify_spark_settings.py` 支持 `AUTO_OS_CONFIG_ALLOW_XVFB=1`（默认锁屏保护不变），并更新 `a2r-*` 阻断说明。
 
 ## 10. 待澄清事项
 

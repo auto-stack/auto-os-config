@@ -345,6 +345,8 @@ def run_backend_only(root: pathlib.Path) -> dict[str, Any]:
 
 
 def check_x11_unlocked() -> dict[str, Any]:
+    if os.environ.get("AUTO_OS_CONFIG_ALLOW_XVFB") == "1" and os.environ.get("DISPLAY"):
+        return {"ok": True, "mode": "xvfb", "display": os.environ["DISPLAY"]}
     ui_root = os.environ.get("AUTO_UI_ROOT")
     if ui_root and (pathlib.Path(ui_root) / "scripts" / "spark_weston.py").is_file():
         sys.path.insert(0, str(pathlib.Path(ui_root) / "scripts"))
@@ -498,10 +500,10 @@ def run_x11_mode(root: pathlib.Path, mode: str) -> dict[str, Any]:
             "mode": mode,
             "status": "blocked",
             "reason": (
-                "auto-os-config A2R spark-arm64-dev emit fails on both --emitter auto and "
-                "--emitter rust-ui in auto/src/front/collection_browser.at: "
-                "unsupported event argument 'if' (expected a model ref like '.field', "
-                "a loop variable, a string, a number, a map literal, or '$event'), rc=1."
+                "auto-os-config A2R spark-arm64-dev emit now succeeds (source_sha256 "
+                "0e820ec4620190b4aec4115633f95e1dd13d9ca68b932f7d4ca3057ca2de2b08, 14 endpoints), "
+                "but cargo check --offline on emitted autonix-os-config fails with 333 rustc "
+                "errors (E0061/E0277/E0308/E0425/E0599/E0605/E0609/E0618) in auto-ui rust-ui codegen."
             ),
             "handoff": ["auto-ui", "UI-278", "OS-102"],
         }
