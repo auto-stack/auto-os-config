@@ -34,18 +34,18 @@ Rust、AutoUI、autoos daemon、XDG、HTTP、PTY。Spark 使用 Linux ARM64 原�
 
 ## 4. 需求分析与背景调查
 
-[联合排期](../../../auto-lang/docs/design/strategy/v06-m3-delivery-roadmap.md#wave-4) · [状态与执行顺序](../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md) · [当前合同](../specs/spark-settings-persistence.md)。规划时 auto-os-config 为 `ffb8f9ba9e`，语言仓为 `00145dec1b`，UI 为 `8d42e2d4df`，AutoOS 为 `cddc39e38b`。开工时重新核对实际采用提交、依赖锁与活动写入者。
+[联合排期](../../../../auto-lang/docs/design/strategy/v06-m3-delivery-roadmap.md#wave-4) · [状态与执行顺序](../../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md) · [当前合同](../../specs/spark-settings-persistence.md)。规划时 auto-os-config 为 `ffb8f9ba9e`，语言仓为 `00145dec1b`，UI 为 `8d42e2d4df`，AutoOS 为 `cddc39e38b`。开工时重新核对实际采用提交、依赖锁与活动写入者。
 
-[OS-017](archive/017-m35-spark-settings.md) 已验 AV 和后端；`tests/verify_spark_settings.py::run_x11_mode` 的 A2R 分支留有旧的 if 拒绝。UI-285 只核了离窗 API 和缺库失败。OS 固定 `1afc7198ae`，本次产品 `ffb8f9ba`。
+[OS-017](017-m35-spark-settings.md) 已验 AV 和后端；`tests/verify_spark_settings.py::run_x11_mode` 的 A2R 分支留有旧的 if 拒绝。UI-285 只核了离窗 API 和缺库失败。OS 固定 `1afc7198ae`，本次产品 `ffb8f9ba`。
 
 **前置和交接。** 用 UI-285、真实 autoos 服务和已归档 TERM-030 的 Linux 核心库，直接在两套隔离根验证。无需安装机或其他应用签收。
 
 **本案归档边界**　按用户 2026-12-21 的分工，Spark 在 Linux/ARM64 完成本案实现与实际验证。涉及 Aunix/ARM64 的应用验收由 Spark 的 OS-105 集中执行（KVM/QEMU），按清单和适用范围收件。Windows/x86-64 和 Aunix/x86-64 分别由 Win 端验收。四种结果按系统与架构分列。
 
-本案在 §9 或正式报告中给出提交、工具与依赖锁、可复建输入、命令、逐项预期和实测、首败与剩余项。核 [分平台交接表](../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#handoff) 中的接收计划和键后，可独立复审、合入及归档，无需下游运行或回签。缺少本机必验证据、真实失败未处置或未通过复审仍阻断本案。下游失败阻断对应验收和签收，具名回交修复并按同版重测。
+本案在 §9 或正式报告中给出提交、工具与依赖锁、可复建输入、命令、逐项预期和实测、首败与剩余项。核 [分平台交接表](../../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#handoff) 中的接收计划和键后，可独立复审、合入及归档，无需下游运行或回签。缺少本机必验证据、真实失败未处置或未通过复审仍阻断本案。下游失败阻断对应验收和签收，具名回交修复并按同版重测。
 
-- **C07-A** → [OS-108 · D06](../../../auto-os/docs/plans/108-m3-release-candidate-freeze.md)、[OS-109 · J02](../../../auto-os/docs/plans/109-m3-installed-system-acceptance.md)。真实配置服务、双根和多 Store 隔离、备份与主写故障、断服、系统生效与重启持久化，验终端尺寸、缺库、关闭和重建。
-- 本产品阶段件交 [OS-105 · S5b](../../../auto-os/docs/plans/105-m35-spark-apps-acceptance.md) 核 ARM64 来宾（S5b-K），由 [UI-278 · W3a](../../../auto-ui/docs/plans/278-m35-windows-ui-desktop-acceptance.md) 和 [OS-102 · W3b](../../../auto-os/docs/plans/102-m35-aunix-wayland-acceptance.md) 分别验 S5b-W 与 S5b-A 的适用项。
+- **C07-A** → [OS-108 · D06](../../../../auto-os/docs/plans/108-m3-release-candidate-freeze.md)、[OS-109 · J02](../../../../auto-os/docs/plans/109-m3-installed-system-acceptance.md)。真实配置服务、双根和多 Store 隔离、备份与主写故障、断服、系统生效与重启持久化，验终端尺寸、缺库、关闭和重建。
+- 本产品阶段件交 [OS-105 · S5b](../../../../auto-os/docs/plans/105-m35-spark-apps-acceptance.md) 核 ARM64 来宾（S5b-K），由 [UI-278 · W3a](../../../../auto-ui/docs/plans/278-m35-windows-ui-desktop-acceptance.md) 和 [OS-102 · W3b](../../../../auto-os/docs/plans/102-m35-aunix-wayland-acceptance.md) 分别验 S5b-W 与 S5b-A 的适用项。
 
 ## 5. 详细设计
 
@@ -61,7 +61,7 @@ SD-01 · 沿用 `docs/specs/spark-settings-persistence.md`，本案验证既有�
 
 ## 6. 测试设计
 
-按 [Term-030 · B08](../../../auto-term/docs/plans/archived/030-m3-shared-linux-pty.md) 核 ../lib/libautoterm_core.so 或显式绝对路径 AUTOTERM_ENGINE_DLL 的实际映射和哈希。缺库反控隔离环境覆盖。
+按 [Term-030 · B08](../../../../auto-term/docs/plans/archived/030-m3-shared-linux-pty.md) 核 ../lib/libautoterm_core.so 或显式绝对路径 AUTOTERM_ENGINE_DLL 的实际映射和哈希。缺库反控隔离环境覆盖。
 
 执行记录见 §9。按原配置记录主机、命令、退出码、实际分母、耗时、原始失败、重放、排除、产物摘要与回收。无样本、缺件或未触达业务保持待验。
 
@@ -99,7 +99,7 @@ SD-01 · 沿用 `docs/specs/spark-settings-persistence.md`，本案验证既有�
 
 ### 2026-12-21 · stage: new · PLAN-018 · revision: 2 · outcome: pass（仅分工修订） · next: work（T-01）
 
-用户确认两台主机、四种系统与架构组合。原计划 r1 文本 SHA-256 为 `ad0dc7ea7fde3ae654785702a27620731cb118f0abb31fd586a29d6373063689`。本次仅修订计划，未新增验证通过项。此前排期和等待条件保留作历史，当前按 §§4、6～8 及 [分平台交接表](../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#handoff) 执行。
+用户确认两台主机、四种系统与架构组合。原计划 r1 文本 SHA-256 为 `ad0dc7ea7fde3ae654785702a27620731cb118f0abb31fd586a29d6373063689`。本次仅修订计划，未新增验证通过项。此前排期和等待条件保留作历史，当前按 §§4、6～8 及 [分平台交接表](../../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#handoff) 执行。
 
 先核脚本 A2R 分支及真实服务注册，保留未支持模块边界。核心库按 TERM-030 取证，缺库负控不能代替真会话。
 
@@ -120,7 +120,7 @@ SD-01 · 沿用 `docs/specs/spark-settings-persistence.md`，本案验证既有�
 
 ### 2026-12-21 · stage: review/merge · PLAN-018 · outcome: **pass（6/6，已归档）**
 
-- **实施提交**：`58340ce59d40e78c2e7545d9e196e5dbab6c7b3b`、`2761e2c53653404d1d17c07db51a3d6abe077bf4`（[review](../reviews/plan-018.md) `pass` / [report](../reports/plan-018.md) / [spec](../specs/spark-settings-persistence.md)）。
+- **实施提交**：`58340ce59d40e78c2e7545d9e196e5dbab6c7b3b`、`2761e2c53653404d1d17c07db51a3d6abe077bf4`（[review](../../reviews/plan-018.md) `pass` / [report](../../reports/plan-018.md) / [spec](../../specs/spark-settings-persistence.md)）。
 - **根因关闭**：重建 Spark `emit-aunix-a2r-app`（`auto-ui@b77bc55c`）消除 333 项 `rustc` 报错；补齐 `desktop_page.at`（21 处 `onclick: .Noop`）与 `theme_picker.at:30`（`onclick: .Toggle`）消除 `view.rs:2121:44: button requires onclick` 启动 panic（`MISSING_ON_CLICK_COUNT=0`）。
 - **五模式全过（私有 `Xvfb :23`，`client_healthy: true`，0 panic）**：
   - `backend-only`：**pass**（9 模块、4×HTTP 400、`ro_write_denied_tested: true`、`concurrent_disjoint_merge: pass`、`corrupt_reject_and_recover: pass`、`backup_failure_distinct_from_commit: pass`、`port_released: true`）。
