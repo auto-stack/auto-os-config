@@ -34,7 +34,7 @@ widget DesktopPage {
               PickNotes(str), PickAccent(str),
               DraftWallpapersDir(str), SaveWallpapersDir, RequestWallpaperPick,
               PickTheme(str), PickTransparency(str),
-              PickPolicyFamily(str), PickPolicyMode(str), RefreshPolicy }
+              PickPolicyFamily(str), PickPolicyMode(str), RefreshPolicy, Noop }
 
     view {
         col (style: "flex-1 flex flex-col") {
@@ -51,6 +51,7 @@ widget DesktopPage {
                     if .store.section == "appearance" {
                         button "显示" {
                             style: "h-7 px-3 text-xs font-medium rounded-md bg-background text-foreground border-0 shadow-sm"
+                            onclick: .Noop
                         }
                     } else {
                         button "显示" {
@@ -61,6 +62,7 @@ widget DesktopPage {
                     if .store.section == "dock" {
                         button "Dock" {
                             style: "h-7 px-3 text-xs font-medium rounded-md bg-background text-foreground border-0 shadow-sm"
+                            onclick: .Noop
                         }
                     } else {
                         button "Dock" {
@@ -71,6 +73,7 @@ widget DesktopPage {
                     if .store.section == "notes" {
                         button "通知" {
                             style: "h-7 px-3 text-xs font-medium rounded-md bg-background text-foreground border-0 shadow-sm"
+                            onclick: .Noop
                         }
                     } else {
                         button "通知" {
@@ -81,6 +84,7 @@ widget DesktopPage {
                     if .store.section == "about" {
                         button "关于" {
                             style: "h-7 px-3 text-xs font-medium rounded-md bg-background text-foreground border-0 shadow-sm"
+                            onclick: .Noop
                         }
                     } else {
                         button "关于" {
@@ -97,6 +101,7 @@ widget DesktopPage {
                                 if .store.cfg_dock_position == "bottom" {
                                     button "底部" {
                                         style: "h-7 px-3 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0"
+                                        onclick: .Noop
                                     }
                                 } else {
                                     button "底部" {
@@ -107,6 +112,7 @@ widget DesktopPage {
                                 if .store.cfg_dock_position == "top" {
                                     button "顶部" {
                                         style: "h-7 px-3 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0"
+                                        onclick: .Noop
                                     }
                                 } else {
                                     button "顶部" {
@@ -122,6 +128,7 @@ widget DesktopPage {
                                 if .store.cfg_dock_enabled == "1" {
                                     button "开" {
                                         style: "h-7 px-3 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0"
+                                        onclick: .Noop
                                     }
                                 } else {
                                     button "开" {
@@ -132,6 +139,7 @@ widget DesktopPage {
                                 if .store.cfg_dock_enabled == "0" {
                                     button "关" {
                                         style: "h-7 px-3 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0"
+                                        onclick: .Noop
                                     }
                                 } else {
                                     button "关" {
@@ -173,6 +181,7 @@ widget DesktopPage {
                                 if .store.cfg_notes_enabled == "1" {
                                     button "开" {
                                         style: "h-7 px-3 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0"
+                                        onclick: .Noop
                                     }
                                 } else {
                                     button "开" {
@@ -183,6 +192,7 @@ widget DesktopPage {
                                 if .store.cfg_notes_enabled == "0" {
                                     button "关" {
                                         style: "h-7 px-3 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0"
+                                        onclick: .Noop
                                     }
                                 } else {
                                     button "关" {
@@ -209,6 +219,7 @@ widget DesktopPage {
                                     if .store.cfg_theme == "dark" {
                                         button "深色" {
                                             style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                            onclick: .Noop
                                         }
                                     } else {
                                         button "深色" {
@@ -219,6 +230,7 @@ widget DesktopPage {
                                     if .store.cfg_theme == "light" {
                                         button "浅色" {
                                             style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                            onclick: .Noop
                                         }
                                     } else {
                                         button "浅色" {
@@ -281,6 +293,7 @@ widget DesktopPage {
                                     if .store.cfg_transparency == "off" {
                                         button "关" {
                                             style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                            onclick: .Noop
                                         }
                                     } else {
                                         button "关" {
@@ -291,6 +304,7 @@ widget DesktopPage {
                                     if .store.cfg_transparency == "low" {
                                         button "低" {
                                             style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                            onclick: .Noop
                                         }
                                     } else {
                                         button "低" {
@@ -301,6 +315,7 @@ widget DesktopPage {
                                     if .store.cfg_transparency == "high" {
                                         button "高" {
                                             style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                            onclick: .Noop
                                         }
                                     } else {
                                         button "高" {
@@ -355,6 +370,7 @@ widget DesktopPage {
                                     if .store.cfg_theme_family == "" {
                                         button "未选" {
                                             style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                            onclick: .Noop
                                         }
                                     } else {
                                         button "未选" {
@@ -365,6 +381,7 @@ widget DesktopPage {
                                     if .store.cfg_theme_family == "Auto" {
                                         button "Auto" {
                                             style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                            onclick: .Noop
                                         }
                                     } else {
                                         button "Auto" {
@@ -375,6 +392,7 @@ widget DesktopPage {
                                     if .store.cfg_theme_family == "Solarized" {
                                         button "Solarized" {
                                             style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                            onclick: .Noop
                                         }
                                     } else {
                                         button "Solarized" {
@@ -393,6 +411,7 @@ widget DesktopPage {
                                         if .store.cfg_theme_mode == "light" {
                                             button "浅色" {
                                                 style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                                onclick: .Noop
                                             }
                                         } else {
                                             button "浅色" {
@@ -403,6 +422,7 @@ widget DesktopPage {
                                         if .store.cfg_theme_mode == "dark" {
                                             button "深色" {
                                                 style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                                onclick: .Noop
                                             }
                                         } else {
                                             button "深色" {
@@ -413,6 +433,7 @@ widget DesktopPage {
                                         if .store.cfg_theme_mode == "system" {
                                             button "跟随系统" {
                                                 style: "h-7 px-2 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0 shrink-0"
+                                                onclick: .Noop
                                             }
                                         } else {
                                             button "跟随系统" {
@@ -468,5 +489,6 @@ widget DesktopPage {
         .PickPolicyFamily(v) -> { DesktopCfg.PickPolicyFamily(v) }
         .PickPolicyMode(v) -> { DesktopCfg.PickPolicyMode(v) }
         .RefreshPolicy -> { DesktopCfg.RefreshPolicy() }
+        .Noop -> {}
     }
 }

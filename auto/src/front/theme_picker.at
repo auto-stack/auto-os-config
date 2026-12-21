@@ -28,6 +28,7 @@ widget ThemePicker {
             popover (open: .open, ondismiss: .Close, placement: "top-start", class: "w-[240px] bg-card border border-border rounded-lg shadow-lg") {
                 popover_trigger {
                     button (style: "settings-trigger w-full h-9 flex flex-row items-center gap-2 px-2 rounded-md hover:bg-secondary") {
+                        onclick: .Toggle
                         span (text: "⚙️", style: "text-base leading-none") {}
                         text (text: "Settings", style: "text-sm font-medium text-foreground") {}
                     }

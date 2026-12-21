@@ -392,7 +392,7 @@ def make_isolated_env(round_dir: pathlib.Path, *, x11: bool = True) -> dict[str,
     return env
 
 
-def list_x11_windows_for_pid(target_pid: int) -> list[int]:
+def _candidate_x11_window_ids() -> list[int]:
     try:
         out = subprocess.check_output(
             ["xprop", "-root", "_NET_CLIENT_LIST"],
@@ -400,14 +400,39 @@ def list_x11_windows_for_pid(target_pid: int) -> list[int]:
             stderr=subprocess.DEVNULL,
             timeout=5,
         )
+        m = re.search(r"#\s*(.+)", out)
+        if m:
+            xids = [
+                int(tok.strip(), 16)
+                for tok in m.group(1).split(",")
+                if tok.strip().startswith("0x")
+            ]
+            if xids:
+                return xids
+    except Exception:
+        pass
+    # Fallback for bare Xvfb (no window manager populating _NET_CLIENT_LIST):
+    # enumerate top-level child window IDs via xwininfo -root -tree.
+    try:
+        out = subprocess.check_output(
+            ["xwininfo", "-root", "-tree"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
     except Exception:
         return []
-    m = re.search(r"#\s*(.+)", out)
-    if not m:
-        return []
-    xids = [int(tok.strip(), 16) for tok in m.group(1).split(",") if tok.strip().startswith("0x")]
+    xids: list[int] = []
+    for line in out.splitlines():
+        m = re.match(r"^\s+(0x[0-9a-fA-F]+)\b", line)
+        if m:
+            xids.append(int(m.group(1), 16))
+    return xids
+
+
+def list_x11_windows_for_pid(target_pid: int) -> list[int]:
     matched: list[int] = []
-    for xid in xids:
+    for xid in _candidate_x11_window_ids():
         try:
             p_out = subprocess.check_output(
                 ["xprop", "-id", hex(xid), "_NET_WM_PID"],
@@ -494,36 +519,168 @@ def terminate_tree(proc: subprocess.Popen[Any] | None, timeout: float = 5.0) -> 
     return proc.returncode
 
 
-def run_x11_mode(root: pathlib.Path, mode: str) -> dict[str, Any]:
-    if mode.startswith("a2r-"):
-        return {
-            "mode": mode,
-            "status": "blocked",
-            "reason": (
-                "auto-os-config A2R spark-arm64-dev emit now succeeds (source_sha256 "
-                "0e820ec4620190b4aec4115633f95e1dd13d9ca68b932f7d4ca3057ca2de2b08, 14 endpoints), "
-                "but cargo check --offline on emitted autonix-os-config fails with 333 rustc "
-                "errors (E0061/E0277/E0308/E0425/E0599/E0605/E0609/E0618) in auto-ui rust-ui codegen."
-            ),
-            "handoff": ["auto-ui", "UI-278", "OS-102"],
-        }
+def prepare_a2r_package(
+    root: pathlib.Path,
+    app_dir: pathlib.Path,
+    emit_bin: pathlib.Path,
+    ui_root: pathlib.Path,
+) -> tuple[pathlib.Path, pathlib.Path, dict[str, Any]]:
+    env_pkg = os.environ.get("AUTO_OS_CONFIG_A2R_PKG")
+    env_rel = os.environ.get("AUTO_OS_CONFIG_A2R_RELEASE")
+    if env_pkg and env_rel:
+        pkg_dir = pathlib.Path(env_pkg).resolve()
+        rel_path = pathlib.Path(env_rel).resolve()
+        assert pkg_dir.is_dir(), f"missing A2R package dir: {pkg_dir}"
+        assert rel_path.is_file(), f"missing A2R release json: {rel_path}"
+    else:
+        crate_dir = root / "a2r-crate"
+        target_dir = root / "a2r-target"
+        staging_dir = root / "a2r-staging"
+        pkg_dir = root / "a2r-pkg"
+        rel_path = root / "a2r-release.json"
+        emit_json = root / "a2r-emit.json"
+        for d in (crate_dir, staging_dir, pkg_dir):
+            if d.exists():
+                shutil.rmtree(d)
+        subprocess.check_call(
+            [
+                str(emit_bin),
+                "emit",
+                "--project",
+                str(app_dir),
+                "--app-id",
+                "os-config",
+                "--workspace",
+                str(ui_root),
+                "--package-target",
+                "spark-arm64-dev",
+                "--emitter",
+                "rust-ui",
+                "--out-crate",
+                str(crate_dir),
+                "--json-out",
+                str(emit_json),
+            ]
+        )
+        subprocess.check_call(
+            [
+                "cargo",
+                "check",
+                "--offline",
+                "--manifest-path",
+                str(crate_dir / "Cargo.toml"),
+                "--target-dir",
+                str(target_dir),
+            ]
+        )
+        subprocess.check_call(
+            [
+                "cargo",
+                "build",
+                "--locked",
+                "--offline",
+                "--manifest-path",
+                str(crate_dir / "Cargo.toml"),
+                "--target-dir",
+                str(target_dir),
+                "--bin",
+                "autonix-os-config",
+            ]
+        )
+        subprocess.check_call(
+            [
+                str(emit_bin),
+                "finalize",
+                "--package-target",
+                "spark-arm64-dev",
+                "--staging",
+                str(staging_dir),
+                "--app-id",
+                "os-config",
+                "--elf",
+                str(target_dir / "debug" / "autonix-os-config"),
+                "--build-record",
+                str(crate_dir / "build-record.json"),
+                "--target-dir",
+                str(pkg_dir),
+                "--release-out",
+                str(rel_path),
+            ]
+        )
 
+    verify_out = subprocess.check_output(
+        [
+            str(emit_bin),
+            "verify",
+            "--package-target",
+            "spark-arm64-dev",
+            "--pkg",
+            str(pkg_dir),
+            "--release",
+            str(rel_path),
+        ],
+        text=True,
+    )
+    manifest = json.loads(verify_out)
+    release = json.loads(rel_path.read_text(encoding="utf-8"))
+    assert manifest.get("arch") == "aarch64", manifest
+    assert manifest.get("abi") == "aarch64-unknown-linux-gnu", manifest
+    assert manifest.get("engine") == "a2r", manifest
+    entry_bin = pkg_dir / manifest["entry"]
+    assert entry_bin.is_file(), f"missing A2R entry binary: {entry_bin}"
+    elf_hdr = subprocess.check_output(
+        ["readelf", "-hW", str(entry_bin)],
+        env={**os.environ, "LC_ALL": "C"},
+        text=True,
+    )
+    assert "ELF64" in elf_hdr and "AArch64" in elf_hdr, elf_hdr
+    meta = {
+        "manifest": manifest,
+        "release": release,
+        "entry_bin": entry_bin,
+        "pkg_dir": pkg_dir,
+        "rel_path": rel_path,
+    }
+    return pkg_dir, entry_bin, meta
+
+
+def run_x11_mode(root: pathlib.Path, mode: str) -> dict[str, Any]:
     login = check_x11_unlocked()
     if not login.get("ok"):
         return {"mode": mode, "status": "pending_unlocked_x11", "login": login}
 
+    is_a2r = mode.startswith("a2r-")
+    is_rq = mode.endswith("-rq")
+
     repo_root = pathlib.Path(__file__).resolve().parent.parent
     app_dir = repo_root / "auto"
     app_entry = app_dir / "src" / "front" / "app.at"
-    tool = pathlib.Path(os.environ.get("AUTO_UI_TOOL_BIN") or (root / "host" / "debug" / "auto-ui-tool"))
+    ui_root = pathlib.Path(os.environ.get("AUTO_UI_ROOT") or (root / "src" / "auto-ui"))
+    tool = pathlib.Path(
+        os.environ.get("AUTO_UI_TOOL_BIN") or (root / "host" / "debug" / "auto-ui-tool")
+    )
     auto_bin = pathlib.Path(os.environ.get("AUTO_BIN") or (root / "host" / "debug" / "auto"))
     daemon_bin = pathlib.Path(
-        os.environ.get("AUTOOS_DAEMON_BIN") or (root / "target" / "debug" / "auto-os-config-back-server")
+        os.environ.get("AUTOOS_DAEMON_BIN")
+        or (root / "target" / "debug" / "auto-os-config-back-server")
     )
+    emit_bin = pathlib.Path(
+        os.environ.get("AUTO_EMIT_A2R_BIN")
+        or (ui_root / "target" / "debug" / "emit-aunix-a2r-app")
+    )
+    default_term_lib = pathlib.Path.home() / "autostack" / "auto-term" / "target" / "debug" / "libautoterm_core.so"
+    term_lib_env = os.environ.get("AUTOTERM_ENGINE_DLL")
+    term_lib = pathlib.Path(term_lib_env) if term_lib_env else (default_term_lib if default_term_lib.is_file() else None)
+
     assert tool.is_file(), f"missing tool: {tool}"
     assert daemon_bin.is_file(), f"missing daemon: {daemon_bin}"
     if mode == "av-rq":
         assert auto_bin.is_file(), f"missing auto bin: {auto_bin}"
+    a2r_meta: dict[str, Any] | None = None
+    a2r_entry: pathlib.Path | None = None
+    if is_a2r:
+        assert emit_bin.is_file(), f"missing emit-aunix-a2r-app: {emit_bin}"
+        _, a2r_entry, a2r_meta = prepare_a2r_package(root, app_dir, emit_bin, ui_root)
 
     rdir = root / f"mode-{mode}"
     if rdir.exists():
@@ -539,9 +696,12 @@ def run_x11_mode(root: pathlib.Path, mode: str) -> dict[str, Any]:
     env["AUTOOS_CONFIG_ROOT"] = str(cfg_root)
     env["AUTOOS_UI_STATE_PATH"] = str(ui_state_path)
     env["AUTOOS_DAEMON"] = f"http://127.0.0.1:{port}"
-    env["AUTO_UI_ENGINE"] = "ace"
-    if (root / "src" / "auto-ui").is_dir():
-        env.setdefault("AUTO_UI_ROOT", str(root / "src" / "auto-ui"))
+    if term_lib is not None and term_lib.is_file():
+        env["AUTOTERM_ENGINE_DLL"] = str(term_lib)
+    if not is_a2r:
+        env["AUTO_UI_ENGINE"] = "ace"
+    if ui_root.is_dir():
+        env.setdefault("AUTO_UI_ROOT", str(ui_root))
     if (root / "src" / "auto-lang").is_dir():
         env.setdefault("AUTO_LANG_ROOT", str(root / "src" / "auto-lang"))
 
@@ -563,11 +723,13 @@ def run_x11_mode(root: pathlib.Path, mode: str) -> dict[str, Any]:
             ui_state_path=ui_state_path,
             port=port,
         )
-        if mode == "av-rq":
-            endpoint = "rq17"
+        if is_rq:
+            endpoint = "rq18" if is_a2r else "rq17"
             short_run = root / "r"
             short_run.mkdir(parents=True, exist_ok=True)
             os.chmod(short_run, 0o700)
+            sock_example = str(short_run / "autoos-rq" / f"{endpoint}-app-1.sock")
+            assert len(sock_example.encode("utf-8")) < 107, f"rqhost socket path too long: {sock_example}"
             env["XDG_RUNTIME_DIR"] = str(short_run)
             env["AUTO_RQHOST_WELLKNOWN"] = endpoint
             env["ICED_BACKEND"] = "wgpu"
@@ -593,20 +755,34 @@ def run_x11_mode(root: pathlib.Path, mode: str) -> dict[str, Any]:
             )
 
         c_log = rdir / "client.log"
+        ev_path = rdir / "ev.json"
         with c_log.open("w", encoding="utf-8") as c_f:
             if mode == "av-rq":
                 env["AUTO_BIN"] = str(auto_bin)
                 cmd = [str(auto_bin), "run", "-r", "av", "--av-window", "rq"]
-            else:
-                ev_path = rdir / "av-ev.json"
-                env["AUTO_UI_EVIDENCE_PATH"] = str(ev_path)
+            elif mode == "av-independent":
+                env["AUTO_UI_EVIDENCE_PATH"] = str(rdir / "av-ev.json")
                 env["AUTO_UI_HOLD_MS"] = "12000"
                 env["AUTO_UI_MIN_FRAMES"] = "4"
                 env["AUTO_UI_TICK_INTERVAL_MS"] = "250"
                 cmd = [str(tool), "--internal-vm-exec-ace", str(app_entry)]
+            elif mode == "a2r-rq":
+                assert a2r_entry is not None
+                env["AUTO_VM_RENDER"] = "rq"
+                env["AUTO_UI_EVIDENCE_PATH"] = str(ev_path)
+                env["AUTO_UI_HOLD_MS"] = "12000"
+                cmd = [str(a2r_entry), "--app386=os-config"]
+            else:
+                assert a2r_entry is not None
+                env["AUTO_VM_RENDER"] = "independent"
+                env["AUTO_UI_EVIDENCE_PATH"] = str(ev_path)
+                env["AUTO_UI_HOLD_MS"] = "12000"
+                env["AUTO_UI_MIN_FRAMES"] = "4"
+                env["AUTO_UI_TICK_INTERVAL_MS"] = "250"
+                cmd = [str(a2r_entry)]
             client_proc = subprocess.Popen(
                 cmd,
-                cwd=str(app_dir),
+                cwd=str(a2r_entry.parent if is_a2r and a2r_entry is not None else app_dir),
                 env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=c_f,
@@ -621,17 +797,24 @@ def run_x11_mode(root: pathlib.Path, mode: str) -> dict[str, Any]:
             owner_pid, wins = find_x11_windows_for_tree(owner_root)
             if wins:
                 break
-            if client_proc.poll() is not None and mode != "av-independent":
+            if client_proc.poll() is not None and mode not in ("av-independent", "a2r-independent"):
+                break
+            if host_proc is not None and host_proc.poll() is not None:
                 break
             time.sleep(0.25)
 
+        h_log_tail: list[str] = []
         if host_proc is not None:
             h_txt = (rdir / "rqhost.log").read_text(encoding="utf-8", errors="replace")
-            adopted = "adopt" in h_txt or "采纳" in h_txt or bool(wins)
+            h_log_tail = h_txt.splitlines()[-12:]
+            adopted = ("adopt" in h_txt) or ("采纳" in h_txt) or ("revision" in h_txt) or bool(wins)
 
         if wins:
             time.sleep(0.8)
 
+        client_alive_after_hold = client_proc.poll() is None
+        host_alive_after_hold = host_proc is None or host_proc.poll() is None
+        daemon_alive_during = daemon_proc.poll() is None
         c_rc = terminate_tree(client_proc, timeout=5.0)
         h_rc = terminate_tree(host_proc, timeout=5.0) if host_proc is not None else None
         if endpoint:
@@ -651,16 +834,31 @@ def run_x11_mode(root: pathlib.Path, mode: str) -> dict[str, Any]:
                 port_free = False
 
         c_txt = c_log.read_text(encoding="utf-8", errors="replace")
-        return {
+        no_panic = ("panicked at" not in c_txt) and (c_rc not in (101, 134, 139))
+        client_healthy = (client_alive_after_hold or c_rc == 0) and no_panic
+        ok = (
+            bool(wins)
+            and client_healthy
+            and host_alive_after_hold
+            and daemon_alive_during
+            and (listener_gone is not False)
+            and port_free
+        )
+        if is_rq:
+            ok = ok and adopted
+        res: dict[str, Any] = {
             "mode": mode,
-            "status": "pass" if (wins and (listener_gone is not False) and port_free) else "fail",
+            "status": "pass" if ok else "fail",
             "login": login,
             "tool_sha256": sha256_file(tool),
             "daemon_sha256": sha256_file(daemon_bin),
+            "autoterm_lib_sha256": sha256_file(term_lib) if (term_lib is not None and term_lib.is_file()) else None,
             "endpoint": endpoint,
             "owner_pid": owner_pid,
             "windows": [hex(w) for w in wins],
             "adopted": adopted if host_proc is not None else None,
+            "client_healthy": client_healthy,
+            "daemon_alive_during": daemon_alive_during,
             "client_rc": c_rc,
             "host_rc": h_rc,
             "daemon_rc": daemon_rc,
@@ -669,6 +867,15 @@ def run_x11_mode(root: pathlib.Path, mode: str) -> dict[str, Any]:
             "elapsed_ms": round((time.monotonic_ns() - t0) / 1e6, 1),
             "client_log_tail": c_txt.splitlines()[-12:],
         }
+        if h_log_tail:
+            res["rqhost_log_tail"] = h_log_tail
+        if a2r_meta is not None:
+            res["a2r_pkg"] = str(a2r_meta["pkg_dir"])
+            res["a2r_source_sha256"] = a2r_meta["manifest"]["source_sha256"]
+            res["a2r_elf_sha256"] = a2r_meta["manifest"]["elf_sha256"]
+            res["a2r_manifest_sha256"] = a2r_meta["release"]["manifest_sha256"]
+            res["emit_tool_sha256"] = sha256_file(emit_bin)
+        return res
     finally:
         terminate_tree(client_proc)
         terminate_tree(host_proc)
