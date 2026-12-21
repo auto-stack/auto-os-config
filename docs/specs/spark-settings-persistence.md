@@ -1,6 +1,6 @@
 # spark-settings-persistence — Spark 设置中心装载、双根隔离、持久化与故障恢复
 
-状态：current-state（OS-017 / M3.5 S5b C07 实测沉淀）。日期：2026-12-20。
+状态：current-state（OS-017 / PLAN-018 · M3.5 S5b C07 实测沉淀）。日期：2026-12-21。
 
 ## 职责与边界
 
@@ -30,8 +30,8 @@
 | `av-independent` / `av-rq`（Spark X11 解锁） | **PASS** | `av-independent`（`windows=["0x6000004"]`、`daemon_rc=-15`、`port_released=true`）；`av-rq`（`endpoint="rq17"`、`windows=["0x6000004"]`、`adopted=true`、`listener_gone=true`、`port_released=true`） |
 | B08 系统模块盘点 | **无内置网络/音频/电源/IME** | `DEFAULT_REGISTRY_ATOM` 仅 9 个内置模块：`desktop`、`autoterm`、`ai-daemon`、`ai-client`、`auto-musk`、`roles`、`skills`、`modes`、`musk-harness-roles` |
 | Rust 单测（`cargo test --offline --locked --lib`） | **37 PASS / 5 FAIL（既有环境依赖）** | 3 项直读真实 `~/.config/autoos/` 未隔离（`roles_list_get_put_roundtrip`、`config_get_put_roundtrip`、`put_creates_bak`）；2 项依赖 Windows `system_info_json()`（`system_info_dashboard_fields`、`system_info_fields_present_and_typed`） |
-| A2R `spark-arm64-dev` 打包与真窗 | **blocked（跨仓）** | `--emitter auto` 与 `--emitter rust-ui` 均在 `auto/src/front/collection_browser.at` 失败：`unsupported event argument 'if'`（rc=1）。交 `auto-ui` / `UI-278` / `OS-102` |
+| A2R `spark-arm64-dev` 打包与真窗（PLAN-018） | **PASS（5/5 模式 + V-04）** | `emit-aunix-a2r-app`（`auto-ui@b77bc55c`）发射并离线构建 `ELF64 AArch64`（`elf_sha256: 9ce3b1a0…`、`manifest_sha256: 3ba1c08c…`）；补齐 `desktop_page.at`/`theme_picker.at` 22 处 `onclick` 后，`a2r-independent`/`a2r-rq` 在私有 `Xvfb :23` 均 `pass`（`client_healthy: true`、`adopted: true`、`listener_gone: true`、`port_released: true`，0 panic） |
 
 ## 4. 相关
 
-[配置概览](00-overview.md) · [计划 017](../plans/archive/017-m35-spark-settings.md) · [交付报告](../reports/plan-017.md) · [独立复审](../reviews/plan-017.md)
+[配置概览](00-overview.md) · [计划 017](../plans/archive/017-m35-spark-settings.md) · [交付报告](../reports/plan-017.md) · [独立复审 017](../reviews/plan-017.md) · [计划 018](../plans/archive/018-m3-settings-persistence-and-pty.md) · [交付报告 018](../reports/plan-018.md) · [独立复审 018](../reviews/plan-018.md)

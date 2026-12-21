@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-018
-status: executing
+status: archived
 feature_name: "M3 C07 · 设置中心多 Store 持久化与终端会话"
 author: [Codex]
 created_at: 2026-12-20
@@ -10,7 +10,7 @@ supersedes_spec_components: []
 new_spec_components: []
 touched_goals: []
 affects: [auto-os-config/settings]
-current_step: 3
+current_step: 6
 total_steps: 6
 ---
 
@@ -87,9 +87,9 @@ SD-01 · 沿用 `docs/specs/spark-settings-persistence.md`，本案验证既有�
 - [x] T-01 · work · 核 §4 前置，核提供方、脚本与旧版失败。 V-01，AC-01。
 - [x] T-02 · work · 接 T-01，补原生窗口实跑并验证五组状态。 V-02，AC-02。
 - [x] T-03 · work · 接 T-02，落实故障与持久化验证。 V-02、03，AC-02、03。
-- [ ] T-04 · work · 接 T-03，完成本机配置生效、PTY 与恢复验证，交依赖表。V-04，AC-03。
-- [ ] T-05 · review · 接全部 work，独立核 §7，记录于 `docs/reviews/plan-018.md`。AC-04。
-- [ ] T-06 · merge · 接 T-05，在冻结提交验证并交 `docs/reports/plan-018.md`，更新排期引用，归档和守卫清理。AC-05。
+- [x] T-04 · work · 接 T-03，完成本机配置生效、PTY 与恢复验证，交依赖表。V-04，AC-03。
+- [x] T-05 · review · 接全部 work，独立核 §7，记录于 `docs/reviews/plan-018.md`。AC-04。
+- [x] T-06 · merge · 接 T-05，在冻结提交验证并交 `docs/reports/plan-018.md`，更新排期引用，归档和守卫清理。AC-05。
 
 ## 9. 复审记录
 
@@ -116,6 +116,20 @@ SD-01 · 沿用 `docs/specs/spark-settings-persistence.md`，本案验证既有�
   - `V-04` PTY / 缺库 / 断服（`v04-pty-result.json`）：**pass** — 双周期 PTY 重建、`resize` `30 100`、缺库拒绝、断服报 `URLError`（不误报成功）。
 - **未闭真实阻断（交 `auto-ui` `rust-ui` 发射器负责人）**：原始 `collection_browser.at` 现已能经 `emit-aunix-a2r-app emit --package-target spark-arm64-dev --emitter rust-ui` 发射（`source_sha256: 0e820ec4…`，14 个端点，`a2r_lib_rs_sha256: bd08b384…`），旧 `if` 参数阻断已过时；但生成的 `autonix-os-config/src/main.rs` 在 `cargo check --offline` 报 **333 项 rustc 编译错误**（`E0061/E0277/E0308/E0425/E0599/E0605/E0609/E0618`）。本案诚实保持 `executing`（3/6），不伪造 A2R 通过。
 - **脚本改动**：`tests/verify_spark_settings.py` 支持 `AUTO_OS_CONFIG_ALLOW_XVFB=1`（默认锁屏保护不变），并更新 `a2r-*` 阻断说明。
+
+
+### 2026-12-21 · stage: review/merge · PLAN-018 · outcome: **pass（6/6，已归档）**
+
+- **实施提交**：\`58340ce59d40e78c2e7545d9e196e5dbab6c7b3b\`、\`2761e2c53653404d1d17c07db51a3d6abe077bf4\`（[review](../reviews/plan-018.md) \`pass\` / [report](../reports/plan-018.md) / [spec](../specs/spark-settings-persistence.md)）。
+- **根因关闭**：重建 Spark \`emit-aunix-a2r-app\`（\`auto-ui@b77bc55c\`）消除 333 项 \`rustc\` 报错；补齐 \`desktop_page.at\`（21 处 \`onclick: .Noop\`）与 \`theme_picker.at:30\`（\`onclick: .Toggle\`）消除 \`view.rs:2121:44: button requires onclick\` 启动 panic（\`MISSING_ON_CLICK_COUNT=0\`）。
+- **五模式全过（私有 \`Xvfb :23\`，\`client_healthy: true\`，0 panic）**：
+  - \`backend-only\`：**pass**（9 模块、4×HTTP 400、\`ro_write_denied_tested: true\`、\`concurrent_disjoint_merge: pass\`、\`corrupt_reject_and_recover: pass\`、\`backup_failure_distinct_from_commit: pass\`、\`port_released: true\`）。
+  - \`av-independent\`：**pass**（\`owner_pid=3933226\`、\`windows=["0x200002"]\`、\`client_healthy: true\`、\`port_released: true\`）。
+  - \`av-rq\`：**pass**（\`endpoint="rq17"\`、\`owner_pid=3933747\`、\`windows=["0x200002"]\`、\`adopted: true\`、\`listener_gone: true\`、\`port_released: true\`）。
+  - \`a2r-independent\`：**pass**（\`owner_pid=3934621\`、\`windows=["0x200002"]\`、\`client_healthy: true\`、\`port_released: true\`）。
+  - \`a2r-rq\`：**pass**（\`endpoint="rq18"\`、\`owner_pid=3935204\`、\`windows=["0x200002"]\`、\`adopted: true\`、\`listener_gone: true\`、\`port_released: true\`）。
+- **A2R \`spark-arm64-dev\` 摘要**：\`source_sha256: b96e290165a1ef65da35563ad61e1f7d86fb92f0f4f34f43ae6e51f729544469\`、\`a2r_lib_rs_sha256: b831a25655c4986a0831636208b1addb088c548a22b4b8315bd1dcc414f5af50\`、\`elf_sha256: 9ce3b1a03350c7b88a8457c328b63160b1a1dbfcfd24781b5e498f8515b50654\`、\`manifest_sha256: 3ba1c08cf40bc005e6ab87ffe12efb117f07d8a10daff33545d5d7fedd2c6c41\`。
+- **清理**：专树零符号链接守卫通过并移除，\`plan-artifacts/plan-018\` 按 merge 即全删政策回收。
 
 ## 10. 待澄清事项
 
