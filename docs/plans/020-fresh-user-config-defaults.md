@@ -10,7 +10,7 @@ supersedes_spec_components: []
 new_spec_components: []
 touched_goals: []
 affects: [auto-os-config/settings]
-current_step: 2
+current_step: 4
 total_steps: 4
 ---
 
@@ -47,7 +47,7 @@ Rust（`auto-os-config-back/src/{core.rs,defaults.rs}`），沿用现有 `config
 
 ## 6. 测试设计
 
-单测（隔离 `AUTOOS_CONFIG_ROOT` 临时目录，串行锁）：①缺文件 GET 返回默认体且 `meta.default`；②缺文件 PUT 合并写入并建立父目录，复读为写入值、`default` 为假；③已有文件 GET/PUT 逐字节不变（无 `default`）；④无模板模块缺文件仍报读错误；⑤非 NotFound 错误不回落。
+单测（隔离 `AUTOOS_CONFIG_ROOT` 临时目录，串行锁）：①缺文件 GET 返回默认体且 `meta.default`；②缺文件 PUT 合并写入并建立父目录，复读为写入值、`default` 为假；③已有文件 GET/PUT 逐字节不变（无 `default`）；④集合模块与非单文件、未登记模块保持原错误；⑤无模板的 drop-in 单文件模块缺文件仍报读错误，不回落（非 NotFound 读错误不回落一支只有代码走查，无直接单测——复审 F-1）。
 
 ## 7. 验收标准
 
@@ -57,8 +57,8 @@ Rust（`auto-os-config-back/src/{core.rs,defaults.rs}`），沿用现有 `config
 ## 8. 执行步骤
 
 - [x] T-01 · work · 默认模板与回落/建目录实现 + 单测（AC-01）
-- [ ] T-02 · review · 独立复审
-- [ ] T-03 · merge · 合入 auto-os-config main
+- [x] T-02 · review · 独立复审
+- [x] T-03 · merge · 合入 auto-os-config main
 - [ ] T-04 · 交 OS-109：重冻 D06、同版重验 C07-A（AC-02，在 OS-109 记录）
 
 ## 9. 执行记录
@@ -70,3 +70,10 @@ Rust（`auto-os-config-back/src/{core.rs,defaults.rs}`），沿用现有 `config
 - 主机 HTTP 实测（空配置根、调试构建、端口 17977）：五模块 GET 均 200 且 `default: true`；PUT desktop/autoterm 200，`apps/*/config.at` 连同父目录建立，复读为写入值；`/api/collection/roles` 200 `[]`。记录在 auto-os `plan-artifacts/plan-109/auto-os/c07a/os020-host-http.txt`。
 
 next: review（T-02）。
+
+### 2026-12-23 · stage: review · T-02/T-03
+
+- 独立复审 `docs/reviews/plan-020.md`（`reviewed_commit: 36ca54f`）：**pass with notes**。复审重跑 47 项单测全过，并以隔离空配置根独立实测 GET/PUT/DELETE。F-1（低）为 §6 ⑤ 的措辞与实际第五个单测不一致，已改上文；F-2～F-5 为信息项：缺文件时 `delete_block_json` 的 404 文案由「could not read」变为「child block not found」且无写副作用；自枚举查询对新用户返回空表；`require_module_at` 与 `merged_registry()` 重复两行构造，后续可收敛；前端唯一 `meta` 消费点只读 `meta.file`，`meta.default` 无影响，也没有依赖「缺文件 404」的调用方。
+- T-03：本仓按伞形规约在独立 clone 的 main 上直接提交（`36ca54f` 修复、本次复审与记录），未推送。
+
+next: T-04 交 OS-109——以修复后的后端重冻 D06（r04），同版空盘机重验 C07-A。
