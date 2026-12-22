@@ -35,3 +35,28 @@
 §9 三条主张逐条核对：① 实现描述与代码一致（defaults.rs 五个 `root {}` 单行模板、`include_str!` 内嵌；回落、`meta.default`、建父目录均在）；② 「47 通过」与本次复跑完全一致；③ 主机 HTTP 实测结论（五模块 200+`default:true`、PUT 建档复读、roles `[]`）与我在 17978 的独立复测同形吻合。唯一出入是 §6 ⑤ /「覆盖 ①～⑤」的测试覆盖表述（F-1），不涉及实现正确性。AC-01 达成；AC-02（空盘安装机 C07-A 重验）不在本次复审范围，仍待 T-04。
 
 verdict: pass with notes
+
+## T-05 增量复审（a94390e）
+
+2026-12-23 · stage: review · reviewed_commit: a94390e（HEAD，工作树仅未跟踪 `auto/` 目录）
+
+## 复跑与逐项核验
+
+- **复跑**：`cargo test -p auto-os-config-back` lib **47 passed** + bin **1 passed**（`put_without_content_type_is_parsed_as_json`），doc-tests 0，exit 0——与 §9「48 通过」一致。
+- (h) 路由保真：c70c8ff→HEAD 路由链逐行 diff 完全一致（仅 `let app =`/分号机械差异），CORS 三项 Any 逐字相同；`AnyJson` 只换到 `put_config`/`create_entity`/`put_entity`/`action_list_dir` 四个带体端点，其余 handler、方法、`action_test_daemon`（本就无体提取器）均未动；`AnyJson` 仅存在于 bin，cdylib 桥（lib）不受影响。
+- (b) 带 `Content-Type: application/json` 的请求：axum 0.7.9 源码（~/.cargo/registry）核实旧 `Json` 缺头/错头 → `MissingJsonContentType` = **415**（strace 结论的机制成立），体语法错旧 400 新亦 400——合法带头请求状态行为不变（仅错误文案微差）。
+- (c) 边界：空体/非 JSON/非 UTF-8 → `serde_json::from_slice` 失败 → 400；顶层数组/字符串（`[1]`/`"x"`）与旧 `Json<Value>` **同路非回归**——`get("value")`→Null→`merge_node_body` 对非 Object `return 0`（无操作改写），desktop 校验对 Null 早退 Ok；旧实现本就接受任意 JSON 顶层值，仅现在无头请求也达同一语义（AST 重写丢注释/格式并写 .bak，响应 note 已声明）。
+- (e) 测试有效：改前无头 PUT 必 415、断言 404 必失败；靶子 `os020-not-registered` 在 `require_module_at` 即失败，先于任何文件 I/O，真实 `~/.config/autoos` 不触碰；端口 0 临时监听不撞 17977/17901。
+- (f) `#[axum::async_trait]` 对 0.7.9 正确（axum 自家 `Json` 同款写法）；`Bytes`/`Request` 提取器与 `S: Send + Sync` 边界吻合，带体提取器居参数末位。
+- (g) main 固定绑 `127.0.0.1:{port}`（回环）；CORS Any 原已全开且无鉴权，去内容类型检查未新增跨源/局域能力，安全面可接受。
+
+## 发现
+
+- **F-1（info）· strace 原始记录未持久化**：§9 引「strace 记录」，但 plan-artifacts plan-109（c07a/r04、auto-os/c07a 等）与 OS-109 文档均无 strace 捕获文件；机制经 axum 0.7.9 源码独立证实，`r04-c07a-http.txt`（curl 带头 PUT desktop → 200、新用户默认可读写）旁证成立——建议后续补存原始抓包。
+- **F-2（low）· 台账小疵**：§8 的 T-05 勾选框仍 `[ ]`（§9 已记完成、current_step 5）；T-04 行「OS-09S-109」疑为「OS-109」笔误（本次提交引入）。
+
+## 诚实性审计
+
+§9 T-05 四条主张逐条核对：① strace 定位缺头 415——机制成立但原始记录未落盘（F-1）；② 四端点 AnyJson + `app()` 抽取——与 diff 一致；③ 48 测试——复跑吻合；④ 无头走业务判定、带头不变、非 JSON 体 400——测试断言与 axum 源码行为一致。AC-01 维持；AC-02 仍待 T-04 空盘机复验。
+
+pass with notes
