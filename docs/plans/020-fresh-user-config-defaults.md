@@ -1,0 +1,72 @@
+---
+plan_id: PLAN-020
+status: executing
+feature_name: "M3 · 新用户默认配置回落"
+author: [Codex]
+created_at: 2026-12-23
+updated_at: 2026-12-23
+plan_revision: 1
+supersedes_spec_components: []
+new_spec_components: []
+touched_goals: []
+affects: [auto-os-config/settings]
+current_step: 2
+total_steps: 4
+---
+
+# PLAN-020 · M3 · 新用户默认配置回落
+
+## 0. 变更摘要
+
+修复 [OS-109](../../auto-os/docs/plans/109-m3-installed-system-acceptance.md) 在 `d06-r03` 空盘安装机上的首败（auto-os 债务 `OS109-CONFIG-FRESH-USER-NO-DEFAULTS`）：空白安装的普通用户没有 `~/.config/autoos/apps/*/config.at` 与 `ai-*.at`，设置后端 `GET /api/config/:id` 对五个单文件模块一律 404，设置应用点任何项都 `Save failed`。2026-12-23 用户裁定立计划修复并重冻 D06。
+
+## 1. 目标
+
+新用户首次打开设置即可读写全部单文件模块；已有用户文件的行为逐字节不变。
+
+## 2. 架构方案
+
+后端内嵌五个单文件模块的默认模板（仅含合法根节点的空体，不含个人路径或密钥），`read_file_module` 在目标文件**不存在**时回落到模板；写路径在落盘前建父目录。其它读错误（权限等）仍原样报错。集合模块缺目录本就返回空集，不改。
+
+## 3. 技术栈
+
+Rust（`auto-os-config-back/src/{core.rs,defaults.rs}`），沿用现有 `config_root()` 与 `AUTOOS_CONFIG_ROOT` 覆盖，便于单测隔离。
+
+## 4. 需求分析与背景调查
+
+- 现状证据：OS-109 `t02/config-first-failure.txt`（5×404、4×400），复审 F-1。
+- 发行包 `share/autoos/packages/config` 不带默认 `config.at`；桌面宿主对缺文件有自己的内置默认，故桌面本身正常，仅设置应用不可用。
+- 模板取「空体」而非开发机现值：避免带入个人路径、主题与供应商密钥，也不改变桌面宿主对缺省值的既有解释。
+
+## 5. 详细设计
+
+1. `defaults.rs`：`pub fn default_source(id: &str) -> Option<&'static str>`，`include_str!` 五个模板。
+2. `core.rs::read_file_module`：`read_to_string` 遇 `NotFound` 且有模板 → 返回模板内容。
+3. `get_config_json`：文件不存在时在 `meta` 加 `"default": true`。
+4. `write_file_module_inner`：`create_dir_all(parent)`，首次保存即建立用户文件。
+
+## 6. 测试设计
+
+单测（隔离 `AUTOOS_CONFIG_ROOT` 临时目录，串行锁）：①缺文件 GET 返回默认体且 `meta.default`；②缺文件 PUT 合并写入并建立父目录，复读为写入值、`default` 为假；③已有文件 GET/PUT 逐字节不变（无 `default`）；④无模板模块缺文件仍报读错误；⑤非 NotFound 错误不回落。
+
+## 7. 验收标准
+
+- AC-01 上述单测全绿，`cargo test -p auto-os-config-back` 无回归。
+- AC-02 重冻后的同版空盘安装机上，普通用户在设置应用切换页、编辑、保存、复读、重开、重启持久化均成功（OS-109 C07-A 重验）。
+
+## 8. 执行步骤
+
+- [x] T-01 · work · 默认模板与回落/建目录实现 + 单测（AC-01）
+- [ ] T-02 · review · 独立复审
+- [ ] T-03 · merge · 合入 auto-os-config main
+- [ ] T-04 · 交 OS-109：重冻 D06、同版重验 C07-A（AC-02，在 OS-109 记录）
+
+## 9. 执行记录
+
+### 2026-12-23 · stage: work · T-01
+
+- 实现：`src/defaults.rs`（五个空体模板，`defaults/*.at`）；`core.rs` 的 `read_file_module_at` 在 `NotFound` 时回落、`meta.default` 标明来源；`write_file_module_inner` 落盘前建父目录；`get/put_config_json_at` 显式根形态供隔离测试，公开函数行为不变。集合模块与非 NotFound 读错误不回落；无模板的 drop-in 模块缺文件仍报读错误。
+- 单测：`cargo test -p auto-os-config-back` 47 通过（新增 5 项覆盖 §6 ①～⑤）。
+- 主机 HTTP 实测（空配置根、调试构建、端口 17977）：五模块 GET 均 200 且 `default: true`；PUT desktop/autoterm 200，`apps/*/config.at` 连同父目录建立，复读为写入值；`/api/collection/roles` 200 `[]`。记录在 auto-os `plan-artifacts/plan-109/auto-os/c07a/os020-host-http.txt`。
+
+next: review（T-02）。

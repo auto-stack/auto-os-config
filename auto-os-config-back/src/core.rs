@@ -3,6 +3,7 @@
 //! 裁决依据 2)。数据面全部落 `~/.config/autoos`(config_root 惯例不变)。
 
 use crate::config_root::config_root;
+use crate::defaults::default_source;
 use crate::project;
 use crate::registry::{Module, Registry, DEFAULT_REGISTRY_ATOM};
 
@@ -25,28 +26,60 @@ pub fn merged_registry() -> Registry {
 /// Resolve a module from the fresh merged view, or error(移植自旧 daemon
 /// require_module;drop-in 运行期注册无需重启)。
 fn require_module(id: &str) -> Result<Module, String> {
-    merged_registry()
+    let root = config_root_unwrap();
+    require_module_at(&root, id)
+}
+
+fn require_module_at(root: &std::path::Path, id: &str) -> Result<Module, String> {
+    let baseline = Registry::from_atom_baseline(DEFAULT_REGISTRY_ATOM)
+        .expect("default registry must parse")
+        .modules;
+    Registry::merged_with_dropins(&baseline, &root.join("modules.d"))
         .find(id)
         .cloned()
         .ok_or_else(|| format!("module '{id}' not registered"))
 }
 
 /// Read a registered file module's content + expected root + relative path.
-fn read_file_module(id: &str) -> Result<(String, String, String), String> {
-    let module = require_module(id)?;
+/// 目标文件不存在时回落到内嵌默认模板(PLAN-020);其它读错误原样报出。
+/// 末位布尔值表示内容来自模板而非盘上文件。
+fn read_file_module_at(
+    root: &std::path::Path,
+    id: &str,
+) -> Result<(String, String, String, bool), String> {
+    let module = require_module_at(root, id)?;
     let file_mod = match module {
         Module::File(f) => f,
         _ => return Err(format!("module '{id}' is a collection, not a single file")),
     };
-    let path = config_root().map_err(|e| e.to_string())?.join(&file_mod.file);
-    let content = std::fs::read_to_string(&path).map_err(|e| {
-        format!(
-            "could not read {} ({}): {e}",
-            file_mod.file,
-            path.display()
-        )
-    })?;
-    Ok((content, file_mod.root.clone(), file_mod.file.clone()))
+    let path = root.join(&file_mod.file);
+    let content = match std::fs::read_to_string(&path) {
+        Ok(c) => c,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => match default_source(id) {
+            Some(t) => return Ok((t.to_string(), file_mod.root.clone(), file_mod.file.clone(), true)),
+            None => {
+                return Err(format!(
+                    "could not read {} ({}): {e}",
+                    file_mod.file,
+                    path.display()
+                ))
+            }
+        },
+        Err(e) => {
+            return Err(format!(
+                "could not read {} ({}): {e}",
+                file_mod.file,
+                path.display()
+            ))
+        }
+    };
+    Ok((content, file_mod.root.clone(), file_mod.file.clone(), false))
+}
+
+fn read_file_module(id: &str) -> Result<(String, String, String), String> {
+    let root = config_root_unwrap();
+    let (content, r, file, _) = read_file_module_at(&root, id)?;
+    Ok((content, r, file))
 }
 
 /// file module 的绝对路径 + 相对名（读/写/锁三方共用）。
@@ -66,6 +99,10 @@ fn file_module_path(id: &str) -> Result<(std::path::PathBuf, String), String> {
 /// 返回 `Option<String>` 描述备份失败（主提交失败直接返回 `Err`）。
 fn write_file_module_inner(path: &std::path::Path, new_content: &str) -> Result<Option<String>, String> {
     let mut backup_err = None;
+    // PLAN-020:新用户首次保存时父目录尚不存在。
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("mkdir failed: {e}"))?;
+    }
     if let Ok(old) = std::fs::read(path) {
         let bak = std::path::PathBuf::from(format!("{}.bak", path.display()));
         if let Err(e) = auto_host_runtime::state_file::atomic_write(&bak, &old) {
@@ -94,11 +131,21 @@ fn write_file_module(id: &str, new_content: &str) -> Result<String, String> {
 
 /// `GET /api/config/:module_id` → `{ "value": <body>, "meta": {file, root} }`。
 pub fn get_config_json(id: &str) -> Result<serde_json::Value, String> {
-    let (content, root, file) = read_file_module(id)?;
-    let value = project::read_file_body(&content, &root).map_err(|e| e.to_string())?;
+    get_config_json_at(&config_root_unwrap(), id)
+}
+
+/// [`get_config_json`] 的显式根形态(单测隔离用);内容来自内嵌默认模板时
+/// `meta.default` 为 true。
+pub fn get_config_json_at(root: &std::path::Path, id: &str) -> Result<serde_json::Value, String> {
+    let (content, r, file, is_default) = read_file_module_at(root, id)?;
+    let value = project::read_file_body(&content, &r).map_err(|e| e.to_string())?;
+    let mut meta = serde_json::json!({ "file": file, "root": r });
+    if is_default {
+        meta["default"] = serde_json::Value::Bool(true);
+    }
     Ok(serde_json::json!({
         "value": value,
-        "meta": { "file": file, "root": root }
+        "meta": meta
     }))
 }
 
@@ -126,19 +173,34 @@ fn validate_desktop_config_value(value: &serde_json::Value) -> Result<(), String
 }
 
 pub fn put_config_json(id: &str, value: &serde_json::Value) -> Result<serde_json::Value, String> {
+    put_config_json_at(&config_root_unwrap(), id, value)
+}
+
+/// [`put_config_json`] 的显式根形态(单测隔离用)。
+pub fn put_config_json_at(
+    root: &std::path::Path,
+    id: &str,
+    value: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
     if id == "desktop" {
         validate_desktop_config_value(value)?;
     }
     // PLAN-044：read→merge→write 整段 RMW 在 `<target>.lock` 内完成
     // （桌面宿主 save() 与本端点同一把锁，交错不再互相冲字段）。
-    let (path, _rel) = file_module_path(id)?;
+    let module = require_module_at(root, id)?;
+    let file_mod = match module {
+        Module::File(f) => f,
+        _ => return Err(format!("module '{id}' is a collection, not a single file")),
+    };
+    let path = root.join(&file_mod.file);
     let (written, backup_err) = auto_host_runtime::state_file::with_lock(
         &path,
         auto_host_runtime::state_file::LOCK_TIMEOUT,
         || -> Result<(String, Option<String>), String> {
-            let (content, root, file) = read_file_module(id)?;
+            let (content, expected_root, file, _) = read_file_module_at(root, id)?;
             let new_source =
-                project::write_file_body(&content, &root, value).map_err(|e| e.to_string())?;
+                project::write_file_body(&content, &expected_root, value)
+                    .map_err(|e| e.to_string())?;
             let bak_err = write_file_module_inner(&path, &new_source)?;
             Ok((file, bak_err))
         },
@@ -574,5 +636,112 @@ mod tests {
             // 内容未变时 .bak 应与之前内容一致(幂等)
             assert_eq!(after, b);
         }
+    }
+
+    /// PLAN-020:隔离的临时配置根(不碰真机 ~/.config/autoos)。
+    fn temp_root(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "os020-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp root");
+        dir
+    }
+
+    /// PLAN-020 ①:缺文件时 GET 回落到内嵌默认体,meta.default 标明来源。
+    #[test]
+    fn missing_file_get_returns_embedded_default() {
+        let root = temp_root("get");
+        for (id, root_name, file) in [
+            ("desktop", "desktop", "apps/desktop/config.at"),
+            ("autoterm", "autoterm", "apps/autoterm/config.at"),
+            ("ai-daemon", "daemon", "ai-daemon.at"),
+            ("ai-client", "client", "ai-client.at"),
+            ("auto-musk", "musk", "apps/musk/config.at"),
+        ] {
+            let got = get_config_json_at(&root, id).unwrap_or_else(|e| panic!("{id}: {e}"));
+            assert_eq!(got["meta"]["file"], file, "{id} meta.file");
+            assert_eq!(got["meta"]["root"], root_name, "{id} meta.root");
+            assert_eq!(got["meta"]["default"], true, "{id} flagged as default");
+            assert!(got["value"].is_object(), "{id} value is an object");
+        }
+        // 默认体只是空根:不落任何盘上文件。
+        assert!(!root.join("apps/desktop/config.at").exists(), "GET never writes");
+    }
+
+    /// PLAN-020 ②:缺文件时 PUT 以默认体为底合并,建父目录落盘,复读为写入值。
+    #[test]
+    fn missing_file_put_creates_parent_dirs_and_persists() {
+        let root = temp_root("put");
+        let merged = serde_json::json!({ "dock_position": "top", "transparency": "low" });
+        let put = put_config_json_at(&root, "desktop", &merged).expect("put on missing file");
+        assert_eq!(put["ok"], true);
+        assert_eq!(put["file"], "apps/desktop/config.at");
+
+        let on_disk = root.join("apps/desktop/config.at");
+        assert!(on_disk.is_file(), "parent dirs created on first save");
+        let got = get_config_json_at(&root, "desktop").expect("read back");
+        assert_eq!(got["value"]["dock_position"], "top");
+        assert_eq!(got["value"]["transparency"], "low");
+        assert!(got["meta"].get("default").is_none(), "now a real file");
+
+        // 再读到的就是盘上内容(逐字节),不再回落。
+        let disk = std::fs::read_to_string(&on_disk).unwrap();
+        assert!(disk.contains("top") && disk.contains("low"), "{disk}");
+    }
+
+    /// PLAN-020 ③:已有文件不被默认体触碰。
+    #[test]
+    fn existing_file_is_untouched_by_defaults() {
+        let root = temp_root("existing");
+        std::fs::create_dir_all(root.join("apps/autoterm")).unwrap();
+        let original = "autoterm {
+    cols : 132
+}
+";
+        std::fs::write(root.join("apps/autoterm/config.at"), original).unwrap();
+
+        let got = get_config_json_at(&root, "autoterm").unwrap();
+        assert_eq!(got["value"]["cols"], 132);
+        assert!(got["meta"].get("default").is_none(), "existing file is not a default");
+
+        put_config_json_at(&root, "autoterm", &serde_json::json!({ "cols": 132, "rows": 40 }))
+            .expect("put on existing file");
+        let got2 = get_config_json_at(&root, "autoterm").unwrap();
+        assert_eq!(got2["value"]["cols"], 132, "existing keys preserved on merge");
+        assert_eq!(got2["value"]["rows"], 40);
+        assert_eq!(
+            std::fs::read_to_string(root.join("apps/autoterm/config.at.bak")).unwrap(),
+            original,
+            ".bak holds the pre-existing file, not a default"
+        );
+    }
+
+    /// PLAN-020 ④:集合模块不是单文件;未登记模块仍报错。
+    #[test]
+    fn non_file_and_unregistered_modules_keep_their_errors() {
+        let root = temp_root("errors");
+        let err = get_config_json_at(&root, "roles").unwrap_err();
+        assert!(err.contains("is a collection"), "{err}");
+        let err = get_config_json_at(&root, "os020-not-registered").unwrap_err();
+        assert!(err.contains("not registered"), "{err}");
+    }
+
+    /// PLAN-020 ⑤:登记了但没有模板的 drop-in 单文件模块,缺文件仍是读错误,不回落。
+    #[test]
+    fn dropin_without_template_does_not_fall_back() {
+        let root = temp_root("dropin");
+        std::fs::create_dir_all(root.join("modules.d")).unwrap();
+        std::fs::write(
+            root.join("modules.d/os020.at"),
+            "module { kind : file id : \"os020-extra\" file : \"extra/config.at\" root : \"extra\" }",
+        )
+        .unwrap();
+        let err = get_config_json_at(&root, "os020-extra").unwrap_err();
+        assert!(err.contains("could not read extra/config.at"), "{err}");
     }
 }

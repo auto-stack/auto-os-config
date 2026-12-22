@@ -18,6 +18,7 @@ use std::sync::Arc;
 pub mod collection;
 pub mod config_root;
 pub mod core;
+pub mod defaults;
 mod entry_model;
 pub mod project;
 pub mod registry;
