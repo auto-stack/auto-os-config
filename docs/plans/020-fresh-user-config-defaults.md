@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-020
-status: executing
+status: execution_done
 feature_name: "M3 · 新用户默认配置回落"
 author: [Codex]
 created_at: 2026-12-23
@@ -10,8 +10,8 @@ supersedes_spec_components: []
 new_spec_components: []
 touched_goals: []
 affects: [auto-os-config/settings]
-current_step: 5
-total_steps: 5
+current_step: 6
+total_steps: 6
 ---
 
 # PLAN-020 · M3 · 新用户默认配置回落
@@ -60,7 +60,7 @@ Rust（`auto-os-config-back/src/{core.rs,defaults.rs}`），沿用现有 `config
 - [x] T-02 · review · 独立复审
 - [x] T-03 · merge · 合入 auto-os-config main
 - [x] T-05 · work · 带体端点不要求 `Content-Type`（C07-A 第二层，r04 装机复验发现）
-- [ ] T-04 · 交 OS-109：重冻 D06、同版重验 C07-A（AC-02，在 OS-109 记录）
+- [x] T-04 · 交 OS-109：重冻 D06、同版重验 C07-A（AC-02，在 OS-109 记录）
 
 ## 9. 执行记录
 
@@ -90,3 +90,8 @@ next: 以 T-01 + T-05 重出 D06 候选（r05），同版空盘机重验 C07-A�
 ### 2026-12-23 · stage: review · T-05 增量复审
 
 - `docs/reviews/plan-020.md` T-05 节（`reviewed_commit: a94390e`）：**pass with notes**。复审重跑 47+1 项单测，对照 axum 0.7.9 源码确认「缺 `Content-Type` → 415」机制属实；放宽只及四个带体端点，路由表与 CORS 逐行未变，带头请求状态码不变；空体/非 JSON/非 UTF-8 → 400，顶层数组或字符串体沿旧路径为无操作合并；服务只绑 127.0.0.1 且 CORS 本就全开，无新增跨域能力。F-1（信息）strace 原始日志未留档（见上）；F-2（低）§8 勾选与笔误已改。
+
+### 2026-12-23 · stage: work · T-04 交 OS-109
+
+- AC-02 在 OS-109 侧完成：后端以 T-01 + T-05 重构建（ELF `4f3eb662…`），D06 重冻为 `d06-r05`（auto-os `docs/reports/plan-109-freeze.json`，门禁 rc=0）；新空盘安装机 36/36 身份一致；普通用户在设置应用点主题保存成功（不再 `Save failed`），`apps/desktop/config.at` 连同父目录建立，切页编辑合并保留原字段，重开与重启后文件/接口读回一致，非法值仍 400。strace 留档 `plan-artifacts/plan-109/auto-os/c07a/r05-strace-put.txt`（无 `Content-Type` 的 PUT → 200）。
+- 交回本仓的遗留：重开后主题按钮高亮仍为深色、与保存的 `dark_theme : "false"` 不一致，且布尔被写成字符串——auto-os 债务 `OS109-CONFIG-THEME-READBACK`（open），另立计划处理。
