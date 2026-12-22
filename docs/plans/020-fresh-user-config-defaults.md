@@ -10,8 +10,8 @@ supersedes_spec_components: []
 new_spec_components: []
 touched_goals: []
 affects: [auto-os-config/settings]
-current_step: 4
-total_steps: 4
+current_step: 5
+total_steps: 5
 ---
 
 # PLAN-020 · M3 · 新用户默认配置回落
@@ -59,7 +59,8 @@ Rust（`auto-os-config-back/src/{core.rs,defaults.rs}`），沿用现有 `config
 - [x] T-01 · work · 默认模板与回落/建目录实现 + 单测（AC-01）
 - [x] T-02 · review · 独立复审
 - [x] T-03 · merge · 合入 auto-os-config main
-- [ ] T-04 · 交 OS-109：重冻 D06、同版重验 C07-A（AC-02，在 OS-109 记录）
+- [ ] T-05 · work · 带体端点不要求 `Content-Type`（C07-A 第二层，r04 装机复验发现）
+- [ ] T-04 · 交 OS-09S-109：重冻 D06、同版重验 C07-A（AC-02，在 OS-109 记录）
 
 ## 9. 执行记录
 
@@ -77,3 +78,11 @@ next: review（T-02）。
 - T-03：本仓按伞形规约在独立 clone 的 main 上直接提交（`36ca54f` 修复、本次复审与记录），未推送。
 
 next: T-04 交 OS-109——以修复后的后端重冻 D06（r04），同版空盘机重验 C07-A。
+
+### 2026-12-23 · stage: work · T-05 · 首败第二层
+
+- **r04 装机复验仍是 `Save failed`**（后端 404 已消失）。在目标机以 `strace -f -e trace=network,...` 启动设置应用抓到实际请求：`PUT /api/config/desktop` 的请求头只有 `accept/accept-encoding/host/content-length`，**没有 `Content-Type`**，后端 axum `Json` 提取器以 `415 Unsupported Media Type` 拒绝（`c07a` 证据 `r04-c07a-http.txt` 与 strace 记录）。同一载荷经 curl 带头发送为 200。故首败有两层：缺文件 404（T-01 已修）与应用侧请求缺头 415。
+- 修法取后端放宽：`main.rs` 新增 `AnyJson` 提取器（`Bytes` 读体后 `serde_json::from_slice`，体非 JSON 才 400），用于 `put_config`、`create_entity`、`put_entity`、`action_list_dir` 四个带体端点；路由表抽成 `app()` 供单测。不改前端（原生轨 `http.put` 不发该头属 auto-ui 运行时行为，另记观察）。
+- 单测：`cargo test -p auto-os-config-back` 48 通过（新增 `put_without_content_type_is_parsed_as_json`：无头 PUT 由 415 变为走到业务判定、带头请求不变、非 JSON 体 400）。
+
+next: 以 T-01 + T-05 重出 D06 候选（r05），同版空盘机重验 C07-A。
