@@ -56,7 +56,7 @@ store DesktopCfg {
         var body str = "{}"
     }
 
-    msg Msg { Init(str), Nav(str),
+    msg Msg { Init(str), Reload, Nav(str),
               PickPosition(str), PickEnabled(str), DraftPinned(str), SavePinned,
               PickNotes(str),
               DraftWallpapersDir(str), SaveWallpapersDir, RequestWallpaperPick,
@@ -104,6 +104,58 @@ store DesktopCfg {
                     .cfg_notes_enabled = "0"
                 }
                 // PLAN-057 T-03：宿主主题策略组读回（缺席 = 未选 = legacy）。
+                .cfg_theme_family = cfgField(.body, "theme_family").wait
+                .cfg_theme_mode = cfgField(.body, "theme_mode").wait
+                .cfg_theme_rev = cfgField(.body, "theme_rev").wait
+                if .cfg_theme_rev != "" {
+                    .policy_rev_label = "rev " + .cfg_theme_rev
+                } else {
+                    .policy_rev_label = ""
+                }
+            } else {
+                .desk_error = r.error
+            }
+            .desk_loading = false
+        }
+
+        .Reload -> {
+            .desk_loading = true
+            .desk_error = ""
+            let r = fetchDesktopCfgSafe(.desk_module_id).wait
+            if r.ok {
+                .body = r.body
+                .cfg_dock_position = cfgField(.body, "dock_position").wait
+                if .cfg_dock_position == "" {
+                    .cfg_dock_position = "bottom"
+                }
+                .cfg_dock_enabled = cfgField(.body, "dock_enabled").wait
+                if .cfg_dock_enabled == "true" {
+                    .cfg_dock_enabled = "1"
+                }
+                if .cfg_dock_enabled == "" || .cfg_dock_enabled == "false" {
+                    .cfg_dock_enabled = "0"
+                }
+                .cfg_dock_pinned = cfgField(.body, "dock_pinned").wait
+                .cfg_wallpaper = cfgField(.body, "wallpaper_path").wait
+                .cfg_wallpapers_dir = cfgField(.body, "wallpapers_dir").wait
+                .cfg_theme = cfgField(.body, "dark_theme").wait
+                if .cfg_theme == "true" {
+                    .cfg_theme = "dark"
+                }
+                if .cfg_theme == "" || .cfg_theme == "false" {
+                    .cfg_theme = "light"
+                }
+                .cfg_transparency = cfgField(.body, "transparency").wait
+                if .cfg_transparency == "" {
+                    .cfg_transparency = "off"
+                }
+                .cfg_notes_enabled = cfgField(.body, "notes_enabled").wait
+                if .cfg_notes_enabled == "true" {
+                    .cfg_notes_enabled = "1"
+                }
+                if .cfg_notes_enabled == "" || .cfg_notes_enabled == "false" {
+                    .cfg_notes_enabled = "0"
+                }
                 .cfg_theme_family = cfgField(.body, "theme_family").wait
                 .cfg_theme_mode = cfgField(.body, "theme_mode").wait
                 .cfg_theme_rev = cfgField(.body, "theme_rev").wait

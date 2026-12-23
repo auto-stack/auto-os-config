@@ -91,10 +91,10 @@ store Modules {
                             break
                         }
                         let mm = groupMemberAt(r.text, gi, mi).wait
-                        members.push({ id: mm.id, kind: mm.kind, name: mm.name, icon: mm.icon, description: mm.description, group: mm.group, format: mm.format, view_name: mm.view_name, widgets: mm.widgets })
+                        members.push({ slug: mm.id, id: mm.id, kind: mm.kind, name: mm.name, icon: mm.icon, description: mm.description, group: mm.group, format: mm.format, view_name: mm.view_name, widgets: mm.widgets })
                         mi = mi + 1
                     }
-                    grps.push({ id: g.id, label: g.label, members: members })
+                    grps.push({ slug: g.id, id: g.id, label: g.label, members: members })
                     gi = gi + 1
                 }
                 .groups = grps
@@ -106,7 +106,7 @@ store Modules {
                         break
                     }
                     let sm = standaloneAt(r.text, si).wait
-                    sa.push({ id: sm.id, kind: sm.kind, name: sm.name, icon: sm.icon, description: sm.description, group: sm.group, format: sm.format, view_name: sm.view_name, widgets: sm.widgets })
+                    sa.push({ slug: sm.id, id: sm.id, kind: sm.kind, name: sm.name, icon: sm.icon, description: sm.description, group: sm.group, format: sm.format, view_name: sm.view_name, widgets: sm.widgets })
                     si = si + 1
                 }
                 .standalone = sa
@@ -224,12 +224,12 @@ store Modules {
                         }
                     }
                     if hit {
-                        members.push({ id: m.id, icon: m.icon, name: m.name, description: m.description })
+                        members.push({ slug: m.slug, id: m.slug, icon: m.icon, name: m.name, description: m.description })
                     }
                 }
                 var open = false
                 for x in .expanded {
-                    if x == g.id {
+                    if x == g.slug {
                         open = true
                     }
                 }
@@ -237,7 +237,7 @@ store Modules {
                     open = true
                 }
                 if members.len() > 0 {
-                    vg.push({ id: g.id, label: g.label, open: open, members: members })
+                    vg.push({ slug: g.slug, id: g.slug, label: g.label, open: open, members: members })
                     any_hit = true
                 }
             }
@@ -255,7 +255,7 @@ store Modules {
                     }
                 }
                 if shit {
-                    vs.push({ id: sm.id, icon: sm.icon, name: sm.name, description: sm.description })
+                    vs.push({ slug: sm.slug, id: sm.slug, icon: sm.icon, name: sm.name, description: sm.description })
                     any_hit = true
                 }
             }
@@ -302,12 +302,12 @@ store Modules {
                         }
                     }
                     if hit {
-                        members.push({ id: m.id, icon: m.icon, name: m.name, description: m.description })
+                        members.push({ slug: m.slug, id: m.slug, icon: m.icon, name: m.name, description: m.description })
                     }
                 }
                 var open = false
                 for x in .expanded {
-                    if x == g.id {
+                    if x == g.slug {
                         open = true
                     }
                 }
@@ -315,7 +315,7 @@ store Modules {
                     open = true
                 }
                 if members.len() > 0 {
-                    vg.push({ id: g.id, label: g.label, open: open, members: members })
+                    vg.push({ slug: g.slug, id: g.slug, label: g.label, open: open, members: members })
                     any_hit = true
                 }
             }
@@ -333,7 +333,7 @@ store Modules {
                     }
                 }
                 if shit {
-                    vs.push({ id: sm.id, icon: sm.icon, name: sm.name, description: sm.description })
+                    vs.push({ slug: sm.slug, id: sm.slug, icon: sm.icon, name: sm.name, description: sm.description })
                     any_hit = true
                 }
             }
@@ -403,12 +403,12 @@ store Modules {
                         }
                     }
                     if hit {
-                        members.push({ id: m.id, icon: m.icon, name: m.name, description: m.description })
+                        members.push({ slug: m.slug, id: m.slug, icon: m.icon, name: m.name, description: m.description })
                     }
                 }
                 var open = false
                 for x in .expanded {
-                    if x == g.id {
+                    if x == g.slug {
                         open = true
                     }
                 }
@@ -416,7 +416,7 @@ store Modules {
                     open = true
                 }
                 if members.len() > 0 {
-                    vg.push({ id: g.id, label: g.label, open: open, members: members })
+                    vg.push({ slug: g.slug, id: g.slug, label: g.label, open: open, members: members })
                     any_hit = true
                 }
             }
@@ -434,7 +434,7 @@ store Modules {
                     }
                 }
                 if shit {
-                    vs.push({ id: sm.id, icon: sm.icon, name: sm.name, description: sm.description })
+                    vs.push({ slug: sm.slug, id: sm.slug, icon: sm.icon, name: sm.name, description: sm.description })
                     any_hit = true
                 }
             }
@@ -486,12 +486,12 @@ store Modules {
                         }
                     }
                     if hit {
-                        members.push({ id: m.id, icon: m.icon, name: m.name, description: m.description })
+                        members.push({ slug: m.slug, id: m.slug, icon: m.icon, name: m.name, description: m.description })
                     }
                 }
                 var open = false
                 for x in .expanded {
-                    if x == g.id {
+                    if x == g.slug {
                         open = true
                     }
                 }
@@ -499,7 +499,7 @@ store Modules {
                     open = true
                 }
                 if members.len() > 0 {
-                    vg.push({ id: g.id, label: g.label, open: open, members: members })
+                    vg.push({ slug: g.slug, id: g.slug, label: g.label, open: open, members: members })
                     any_hit = true
                 }
             }
@@ -517,7 +517,7 @@ store Modules {
                     }
                 }
                 if shit {
-                    vs.push({ id: sm.id, icon: sm.icon, name: sm.name, description: sm.description })
+                    vs.push({ slug: sm.slug, id: sm.slug, icon: sm.icon, name: sm.name, description: sm.description })
                     any_hit = true
                 }
             }
@@ -549,12 +549,12 @@ store Modules {
                         }
                     }
                     if hit {
-                        members.push({ id: m.id, icon: m.icon, name: m.name, description: m.description })
+                        members.push({ slug: m.slug, id: m.slug, icon: m.icon, name: m.name, description: m.description })
                     }
                 }
                 var open = false
                 for x in .expanded {
-                    if x == g.id {
+                    if x == g.slug {
                         open = true
                     }
                 }
@@ -562,7 +562,7 @@ store Modules {
                     open = true
                 }
                 if members.len() > 0 {
-                    vg.push({ id: g.id, label: g.label, open: open, members: members })
+                    vg.push({ slug: g.slug, id: g.slug, label: g.label, open: open, members: members })
                     any_hit = true
                 }
             }
@@ -580,7 +580,7 @@ store Modules {
                     }
                 }
                 if shit {
-                    vs.push({ id: sm.id, icon: sm.icon, name: sm.name, description: sm.description })
+                    vs.push({ slug: sm.slug, id: sm.slug, icon: sm.icon, name: sm.name, description: sm.description })
                     any_hit = true
                 }
             }

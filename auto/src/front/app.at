@@ -26,6 +26,7 @@ use collection_browser: CollectionBrowser
 // Plan 551 T4:Desktop 模块自定义视图(插件机制模块级覆盖,registry
 // view : "desktop_page" 声明驱动分发)。
 use desktop_page: DesktopPage
+use desktop_store: DesktopCfg
 // Plan 551 T5:字段级 widget 注册表(内置具名组件,wallpaper_picker 等)。
 use widgets: WallpaperPicker
 use theme_store: Theme
@@ -356,6 +357,9 @@ widget App {
             // plan010: vm 轨无 auto-Init——accent 从 autoos-ui.json 读回需在根
             // Init 链上显式触发（vue 端 useTheme onMounted 同源，幂等）。
             Theme.Init()
+            // PLAN-019: A2R 轨中 DesktopCfg 必须挂在根 App 并显式 Init，
+            // 否则 DesktopPage.store 与 Modules.desktop_store 分离成两份未同步副本。
+            DesktopCfg.Init("desktop")
             // Plan 011 T9/T12:概要页 Dashboard 真数据(back.api 桥/HTTP 双传输)。
             // 上游④已修复(Plan 474):payload 恢复原始数值(浮点),视图侧
             // floor 取整 + 图形化构建(SVG donut / :style 进度条,442 A4)。

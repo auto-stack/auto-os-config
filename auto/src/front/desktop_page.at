@@ -29,7 +29,7 @@ use desktop_store: DesktopCfg
 use theme_store: Theme
 
 widget DesktopPage {
-    msg Msg { Nav(str),
+    msg Msg { Nav(str), Reload,
               PickPosition(str), PickEnabled(str), DraftPinned(str), SavePinned,
               PickNotes(str), PickAccent(str),
               DraftWallpapersDir(str), SaveWallpapersDir, RequestWallpaperPick,
@@ -42,9 +42,15 @@ widget DesktopPage {
                 text "Loading desktop config..." { style: "text-xs text-muted" }
             }
             if .store.desk_loading == false && .store.desk_error != "" {
-                text .store.desk_error { style: "text-sm text-destructive" }
+                row (style: "flex flex-row items-center gap-[8px] mb-[12px] p-3 rounded-lg border border-destructive bg-card") {
+                    text .store.desk_error { style: "text-sm text-destructive" }
+                    button "重试加载" {
+                        onclick: .Reload
+                        style: "h-7 px-2 text-xs text-foreground rounded-md border border-border shrink-0"
+                    }
+                }
             }
-            if .store.desk_loading == false && .store.desk_error == "" {
+            if .store.desk_loading == false {
                 // Tab 条:tabslist 形态(muted 容器 + 激活白底 pill)。
                 // PLAN-012 F5:显示(appearance) 缺省首置——主题/accent 最高频。
                 row (style: "w-fit inline-flex h-9 items-center gap-[4px] rounded-lg bg-muted p-[4px] mb-[16px]") {
@@ -467,6 +473,7 @@ widget DesktopPage {
 
     on {
         .Nav(s) -> { DesktopCfg.Nav(s) }
+        .Reload -> { DesktopCfg.Reload() }
         .PickPosition(v) -> { DesktopCfg.PickPosition(v) }
         .PickEnabled(v) -> { DesktopCfg.PickEnabled(v) }
         .DraftPinned(v) -> { DesktopCfg.DraftPinned(v) }

@@ -31,6 +31,8 @@ store AutoTerm {
                     .term_status = "running"
                     .term_exited = false
                     .term_lines = []
+                } else {
+                    .term_status = "error: engine unavailable"
                 }
             }
         }

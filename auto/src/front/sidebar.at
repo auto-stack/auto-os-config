@@ -58,8 +58,8 @@ widget Sidebar {
                     if .store.search == "" {
                         for ri, m in .store.view_standalone {
                             sidebar_menu_item {
-                                sidebar_menu_button (onclick: .SelectModule(m.id), active: .store.active_id == m.id, size: "lg", key: m.id,
-                                    style: if .store.active_id == m.id {
+                                sidebar_menu_button (onclick: .SelectModule(m.slug), active: .store.active_id == m.slug, size: "lg", key: m.slug,
+                                    style: if .store.active_id == m.slug {
                                         "nav-item flex w-full items-start justify-start gap-3 rounded-md px-3 py-[10px] text-sm text-left text-primary font-medium bg-primary/10 select-none cursor-pointer transition-colors"
                                     } else {
                                         "nav-item flex w-full items-start justify-start gap-3 rounded-md px-3 py-[10px] text-sm text-left text-foreground select-none cursor-pointer transition-colors hover:bg-secondary"
@@ -121,7 +121,7 @@ widget Sidebar {
                             // sidebar_menu_button(onclick -> ToggleGroup)，
                             // 开合由 store 投影 + if g.open 承载（双端同语义）。
                             sidebar_group (class: "flex flex-col") {
-                                sidebar_menu_button (onclick: .ToggleGroup(g.id), key: g.id,
+                                sidebar_menu_button (onclick: .ToggleGroup(g.slug), key: g.slug,
                                     style: "flex w-full items-center gap-2 px-3 py-2 rounded-md text-sm font-medium text-foreground cursor-pointer select-none transition-colors hover:bg-secondary") {
                                     text (text: g.label) {}
                                     if g.open {
@@ -136,8 +136,8 @@ widget Sidebar {
                                         sidebar_menu {
                                             for m in g.members {
                                                 sidebar_menu_item {
-                                                    sidebar_menu_button (onclick: .SelectModule(m.id), active: .store.active_id == m.id, size: "lg", key: m.id,
-                                                        style: if .store.active_id == m.id {
+                                                    sidebar_menu_button (onclick: .SelectModule(m.slug), active: .store.active_id == m.slug, size: "lg", key: m.slug,
+                                                        style: if .store.active_id == m.slug {
                                                             "nav-item flex w-full items-start justify-start gap-3 rounded-md px-3 py-[10px] text-sm text-left text-primary font-medium bg-primary/10 select-none cursor-pointer transition-colors"
                                                         } else {
                                                             "nav-item flex w-full items-start justify-start gap-3 rounded-md px-3 py-[10px] text-sm text-left text-foreground select-none cursor-pointer transition-colors hover:bg-secondary"
@@ -162,8 +162,8 @@ widget Sidebar {
                             sidebar_menu {
                                 for m in g.members {
                                     sidebar_menu_item {
-                                        sidebar_menu_button (onclick: .SelectModule(m.id), active: .store.active_id == m.id, size: "lg", key: m.id,
-                                            style: if .store.active_id == m.id {
+                                        sidebar_menu_button (onclick: .SelectModule(m.slug), active: .store.active_id == m.slug, size: "lg", key: m.slug,
+                                            style: if .store.active_id == m.slug {
                                                 "nav-item flex w-full items-start justify-start gap-3 rounded-md px-3 py-[10px] text-sm text-left text-primary font-medium bg-primary/10 select-none cursor-pointer transition-colors"
                                             } else {
                                                 "nav-item flex w-full items-start justify-start gap-3 rounded-md px-3 py-[10px] text-sm text-left text-foreground select-none cursor-pointer transition-colors hover:bg-secondary"

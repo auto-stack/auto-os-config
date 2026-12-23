@@ -10,7 +10,7 @@
 
 use auto_os_config_back::{collection, core, system_info_json};
 use axum::extract::Path;
-use axum::routing::{delete, get, post, put};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use tower_http::cors::CorsLayer;
 
