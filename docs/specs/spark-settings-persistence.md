@@ -1,6 +1,6 @@
 # spark-settings-persistence — Spark 设置中心装载、双根隔离、持久化与故障恢复
 
-状态：current-state（OS-017 / PLAN-018 · M3.5 S5b C07 实测沉淀）。日期：2026-12-21。
+状态：current-state（PLAN-019 · M3.5 S5b C07 窗内持久化、故障恢复与 PTY 实测沉淀）。日期：2026-12-23。
 
 ## 职责与边界
 
@@ -20,18 +20,31 @@
 - **非法值拒绝**：`PUT /api/config/desktop` 对非法 `dock_position`/`transparency`/`theme_family`/`theme_mode` 均返回 HTTP 400 且原文件字节不变；UI `PickTheme("bogus")` 置 `st_desk_error="Invalid theme mode"` 且不污染桌面/偏好文件。
 - **拒写与损坏恢复**：同 UID `0o555` 目录拒写与损坏语法（`desktop { broken`）均拒绝覆写/误读，恢复权限或有效内容后可再次读写。
 - **备份失败与主提交分离（OS-017 修复）**：`auto-os-config-back/src/core.rs::write_file_module_inner` 返回 `Option<String>`，响应字段区分 `backup_ok` / `backup_error` 与主文件原子提交 `ok: true`（例如 `.bak` 不可写但主文件可写时返回 `ok: true, backup_ok: false, backup_error: ...`）。
+- **无 `Content-Type` JSON 请求兼容（PLAN-019 修复）**：`auto-os-config-back/src/main.rs::parse_json_body` 对 `put_config`、`action_list_dir`、`create_entity`、`put_entity` 使用原始 `Bytes` + `serde_json::from_slice`，兼容省略 `Content-Type: application/json` 的 `auto-lang` VM `http.put` 请求（返回 HTTP 200），同时对畸形 JSON 保持返回 HTTP 400。
+- **窗内错误横幅与重试（PLAN-019 修复）**：`desktop_store.at` 新增 `Reload` 消息；`desktop_page.at` 在 `desk_loading == false && desk_error != ""` 时展示红框错误横幅与「重试加载」按钮并保留页签/控件可见，支持拒写、断服与损坏恢复后窗内重试。
+- **A2R Store 连线与侧栏 `slug` 别名（PLAN-019 修复）**：`app.at` 显式引入 `use desktop_store: DesktopCfg` 并在 `.Init` 调用 `DesktopCfg.Init("desktop")`，避免 A2R 发射器将 `DesktopPage.store` 与 `Modules.desktop_store` 隔离；`modules_store.at` 与 `sidebar.at` 为 `members`/`grps`/`sa` 增加 `slug` 别名，规避 `auto-ui` `rust.rs:15312` 将 `"id"` 强转为 `i32` `0`。
+- **AutoTerm 缺库可辨识拒绝（PLAN-019 修复）**：`autoterm_store.at` 在 `.Open` 遇到 `termSpawn <= 0` 时写入 `.term_status = "error: engine unavailable"`，不产生子 shell 进程，恢复核心库副本后重开成功。
 
 ## 3. 已验证能力与边界/阻断
 
 | 维度 | 状态 | 依据 / 移交 |
 |---|---|---|
-| `ace_acceptance.py`（Spark X11 解锁） | **4/4 PASS**（`25.735s`） | 隔离配置读写与重开、主题/策略持久化、4×HTTP 400 及非法 UI 动作保原字节、`VM_SESSION_FATAL` 拒绝与守护进程退出 |
-| `verify_spark_settings.py --mode backend-only` | **PASS** | ELF64 AArch64 + `auto_backend_register`、9 模块去重、双根隔离、重启保 `custom_keep`、4×HTTP 400、同 UID `0o555`、并发合并、损坏恢复、`.bak` 失败分离、daemon `[-15, -15]` 及 `SO_REUSEADDR` 端口释放 |
-| `av-independent` / `av-rq`（Spark X11 解锁） | **PASS** | `av-independent`（`windows=["0x6000004"]`、`daemon_rc=-15`、`port_released=true`）；`av-rq`（`endpoint="rq17"`、`windows=["0x6000004"]`、`adopted=true`、`listener_gone=true`、`port_released=true`） |
+| `ace_acceptance.py`（Spark 私有 Xvfb） | **4/4 PASS**（`16.018s` / wall `16.06s`） | 隔离配置读写与重开、主题/策略持久化、4×HTTP 400 及非法 UI 动作保原字节、`VM_SESSION_FATAL` 拒绝与守护进程退出 |
+| `verify_spark_settings.py --mode backend-only` | **PASS**（wall `0.69s`） | ELF64 AArch64 + `auto_backend_register`、9 模块去重、双根隔离、重启保 `custom_keep`、4×HTTP 400、同 UID `0o555`、并发合并、损坏恢复、`.bak` 失败分离、daemon `[-15, -15]` 及 `SO_REUSEADDR` 端口释放 |
+| `av-independent`（行 139 对照，PLAN-019） | **PASS**（`165.547s`，`wgpu_retries: 0`） | `AUTO_UI_SCRIPT` + `AUTO_UI_EVIDENCE_PATH` + `AUTOOS_BACK_BRIDGE=0` 完成 V-02/V-03/V-04：双根哈希隔离、重开读回、4×400/0o555/损坏/断服恢复、真实 PTY（`stty 24 80 -> 30 100`）、两轮 distinct PID 回收、缺库拒绝与恢复 |
+| `av-rq`（行 141，PLAN-019） | **PASS**（`188.941s`，`wgpu_retries: 0`） | 真实 `rqhost` 窗 + `AUTOOS_BACK_BRIDGE=0` + X11 XTest 完成 V-02/V-03/V-04（`adopted: true`、`listener_gone: true`、`port_released: true`）；`rqhost.rs:99-102` 丢弃 `Named::Space` 文本，RQ PTY 使用 `SHELL=/bin/bash` 与无空格花括号命令 |
+| `a2r-independent`（行 143，PLAN-019） | **PASS**（`30.604s`，`wgpu_retries: 0`） | 真实 A2R 独立窗（`elf_sha256: 0a3182eb…`）+ 实时 AutoUI MCP + XTest 侧栏完成 V-02/V-03/V-04（`port_released: true`），全项核验 `libautoterm_core.so`（`0a3a2334…`）映射与回收 |
+| `a2r-rq`（行 145，PLAN-019） | **PASS**（`76.213s`，`wgpu_retries: 0`） | 真实 A2R `rqhost` 窗 + X11 XTest 完成 V-02/V-03/V-04（`adopted: true`、`listener_gone: true`、`port_released: true`），截图确认红框错误横幅/清除、真实 bash PTY 与 `error: engine unavailable` |
+| `test_verify_spark_settings.py`（PLAN-019 校验器单测） | **9/9 PASS**（`0.000s` / wall `0.06s`） | 拦截仅改内存、错根重开、跨根污染、未探针只读、缺库误过/错库摘要、未 resize/未 reap/复用 PID、仅 `client_healthy`、非 UI 触发（单例均 `<= 10.000s`） |
 | B08 系统模块盘点 | **无内置网络/音频/电源/IME** | `DEFAULT_REGISTRY_ATOM` 仅 9 个内置模块：`desktop`、`autoterm`、`ai-daemon`、`ai-client`、`auto-musk`、`roles`、`skills`、`modes`、`musk-harness-roles` |
-| Rust 单测（`cargo test --offline --locked --lib`） | **37 PASS / 5 FAIL（既有环境依赖）** | 3 项直读真实 `~/.config/autoos/` 未隔离（`roles_list_get_put_roundtrip`、`config_get_put_roundtrip`、`put_creates_bak`）；2 项依赖 Windows `system_info_json()`（`system_info_dashboard_fields`、`system_info_fields_present_and_typed`） |
-| A2R `spark-arm64-dev` 打包与真窗（PLAN-018） | **PASS（5/5 模式 + V-04）** | `emit-aunix-a2r-app`（`auto-ui@b77bc55c`）发射并离线构建 `ELF64 AArch64`（`elf_sha256: 9ce3b1a0…`、`manifest_sha256: 3ba1c08c…`）；补齐 `desktop_page.at`/`theme_picker.at` 22 处 `onclick` 后，`a2r-independent`/`a2r-rq` 在私有 `Xvfb :23` 均 `pass`（`client_healthy: true`、`adopted: true`、`listener_gone: true`、`port_released: true`，0 panic） |
+| Rust 单测（`cargo test --offline --lib`） | **37 PASS / 5 FAIL（既有环境依赖）** | 3 项直读真实 `~/.config/autoos/` 未隔离（`roles_list_get_put_roundtrip`、`config_get_put_roundtrip`、`put_creates_bak`）；2 项依赖 Windows `system_info_json()`（`system_info_dashboard_fields`、`system_info_fields_present_and_typed`） |
+| 既有非阻断跨仓观察（PLAN-019 记录） | **记录待上游收口** | `auto-ui` `rust.rs:15312`（`"id"` 强转 `i32`）、`auto-ui` `rqhost.rs:99-102`（`Named::Space` 丢文本）、`auto-lang` VM `http.put`（缺 `Content-Type`）、`desktop_store.at:26-28`（`accent` 镜像不回读 `loadAccent()`）、`autoterm_page.at` 暗色对比度 |
+
+### 三种目标模式实测与 PTY 消费路径（PLAN-019）
+
+- **读写与重开链路**：窗口（AV-RQ/A2R-RQ XTest 或 A2R 独立窗 MCP）→ `desktop_page.at` → `desktop_store.at` → `auto/src/back/api.at`（AV 经 `AUTOOS_BACK_BRIDGE=0`、A2R 经 HTTP `AUTOOS_DAEMON`）→ `auto-os-config-back-server`（`/api/config/desktop`）→ `<config_root>/apps/desktop/config.at` + `autoos-ui.json` → 关闭应用与服务 → 同根重启读回验证。四模式均证实 `root_a`（`4515d6b1…` → `bbbc0e8f…`，最终 `ad497cc7…`，保 `custom_keep: "preserve-root-a"`）与 `root_b`（恒 `aaa222c3…`）严格隔离，且 `autoos-ui.json` 落盘 `{"mode":"light","accent":"coral"}`。
+- **PTY 消费路径**：侧栏点击 `AutoTerm` → `autoterm_page.at` → `autoterm_store.at`（`Open`/`Send`/`ResizeToggle`/`Close`）→ `termSpawn`/`termWriteLine`/`termResize`/`termFree` → `/proc/<pid>/maps` 映射 `libautoterm_core.so`（`auto-term@c6aeaaf`，SHA-256 `0a3a233402a1e2f1f81a8dc6ec507937b8b7e79e55a4facc1c0679a512dd4ad5`）→ `/dev/pts/2` 真实子 shell。四模式均完成 `24 80` → `30 100` resize、关窗/Close 回收、重开不同 PID 并二次回收及隔离副本缺库拒绝与恢复。
 
 ## 4. 相关
 
-[配置概览](00-overview.md) · [计划 017](../plans/archive/017-m35-spark-settings.md) · [交付报告](../reports/plan-017.md) · [独立复审 017](../reviews/plan-017.md) · [计划 018](../plans/archive/018-m3-settings-persistence-and-pty.md) · [交付报告 018](../reports/plan-018.md) · [独立复审 018](../reviews/plan-018.md)
+[配置概览](00-overview.md) · [计划 017](../plans/archive/017-m35-spark-settings.md) · [交付报告 017](../reports/plan-017.md) · [独立复审 017](../reviews/plan-017.md) · [计划 018](../plans/archive/018-m3-settings-persistence-and-pty.md) · [交付报告 018](../reports/plan-018.md) · [独立复审 018](../reviews/plan-018.md) · [计划 019](../plans/archive/019-m35-spark-window-settings-pty.md) · [交付报告 019](../reports/plan-019.md) · [独立复审 019](../reviews/plan-019.md)

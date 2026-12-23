@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-019
-status: execution_done
+status: archived
 feature_name: "M3.5 S5b · 设置中心三种窗口持久化、故障恢复与 PTY"
 author: [Codex]
 created_at: 2026-12-22
@@ -10,7 +10,7 @@ supersedes_spec_components: []
 new_spec_components: []
 touched_goals: []
 affects: [auto-os-config/settings]
-current_step: 4
+current_step: 6
 total_steps: 6
 ---
 
@@ -18,7 +18,7 @@ total_steps: 6
 
 ## 0. 变更摘要
 
-承接 os-config 第 141、143、145 行，在 AV-RQ、A2R 独立窗与 A2R-RQ 补齐真实配置和终端会话业务。 2026-12-22 用户仅授权规划，未授权开工。原 [OS-105](../../../auto-os/docs/plans/archive/105-m35-spark-apps-acceptance.md) 保持归档，历史状态原样保存。
+承接 os-config 第 141、143、145 行，在 AV-RQ、A2R 独立窗与 A2R-RQ 补齐真实配置和终端会话业务。 2026-12-22 用户仅授权规划，未授权开工。原 [OS-105](../../../../auto-os/docs/plans/archive/105-m35-spark-apps-acceptance.md) 保持归档，历史状态原样保存。
 
 ## 1. 目标
 
@@ -34,10 +34,10 @@ Linux/ARM64，X11 或私有 Xvfb、AV 与 A2R、RQ、Python 3、Rust 服务、HT
 
 ## 4. 需求分析与背景调查
 
-- [M3.5 S5b](../../../auto-lang/docs/design/strategy/v06-m35-delivery-roadmap.md#s5b) · [联合排期](../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#spark) · [首发范围](../../../auto-os/docs/specs/release/m3-release-app-scope.md) · [OS-105 报告](../../../auto-os/docs/reports/plan-105.md)。
-- [原始台账](../../../auto-os/docs/reports/plan-105-spark-ledger.json) 绑定 auto-os `09a90ca8`。文中序号按 `rows` 从 1 起，复验按入口、后端、窗型、场景与采用版本匹配。非首发 89 行按 2026-12-22 裁定移交 [M8 完成后](../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#after-m8)，不扩大本案范围。
-- [Config-018](../reports/plan-018.md)、[设置持久化合同](../specs/spark-settings-persistence.md)。`d5523a69` 已有四窗生命周期、backend-only 和分离的 V-04 动态库及 PTY 证据，三种模式未由窗内脚本完成业务。第 139 行 AV 独立窗保留为对照。
-- `tests/verify_spark_settings.py` 的 `run_backend_only` 与 `run_x11_mode` 分开判定。`auto-os-config-back/src/config_root.rs` 定义根选择。接 [OS-110](../../../auto-os/docs/plans/archive/110-m35-spark-window-validation.md) T-02 的工具及核心库接口，最终核采用库摘要。只读消费 Term 的公共接口，与其他产品仓并行。
+- [M3.5 S5b](../../../../auto-lang/docs/design/strategy/v06-m35-delivery-roadmap.md#s5b) · [联合排期](../../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#spark) · [首发范围](../../../../auto-os/docs/specs/release/m3-release-app-scope.md) · [OS-105 报告](../../../../auto-os/docs/reports/plan-105.md)。
+- [原始台账](../../../../auto-os/docs/reports/plan-105-spark-ledger.json) 绑定 auto-os `09a90ca8`。文中序号按 `rows` 从 1 起，复验按入口、后端、窗型、场景与采用版本匹配。非首发 89 行按 2026-12-22 裁定移交 [M8 完成后](../../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#after-m8)，不扩大本案范围。
+- [Config-018](../../reports/plan-018.md)、[设置持久化合同](../../specs/spark-settings-persistence.md)。`d5523a69` 已有四窗生命周期、backend-only 和分离的 V-04 动态库及 PTY 证据，三种模式未由窗内脚本完成业务。第 139 行 AV 独立窗保留为对照。
+- `tests/verify_spark_settings.py` 的 `run_backend_only` 与 `run_x11_mode` 分开判定。`auto-os-config-back/src/config_root.rs` 定义根选择。接 [OS-110](../../../../auto-os/docs/plans/archive/110-m35-spark-window-validation.md) T-02 的工具及核心库接口，最终核采用库摘要。只读消费 Term 的公共接口，与其他产品仓并行。
 
 ## 5. 详细设计
 
@@ -50,7 +50,7 @@ Linux/ARM64，X11 或私有 Xvfb、AV 与 A2R、RQ、Python 3、Rust 服务、HT
 
 SD-01 · 拟更新 `docs/specs/spark-settings-persistence.md` §2～3，分列三种窗口的写入与读回、故障恢复及实际 PTY 消费路径。保留根优先级与原有效值规则。关联 AC-01～03。
 
-**路线交接**　把三行结果、双根摘要、服务和 PTY 归属交 [OS-111](../../../auto-os/docs/plans/111-m35-aunix-arm64-first-apps.md)、1420，安装态 C07-A 由 OS-108、109 接收。 由排期维护者更新 S5b 分工与采用版本，产品计划不并发改联合排期。Windows/x86-64 与 Aunix/x86-64 均由 Win 集中验收，不作为本案归档条件。
+**路线交接**　把三行结果、双根摘要、服务和 PTY 归属交 [OS-111](../../../../auto-os/docs/plans/111-m35-aunix-arm64-first-apps.md)、1420，安装态 C07-A 由 OS-108、109 接收。 由排期维护者更新 S5b 分工与采用版本，产品计划不并发改联合排期。Windows/x86-64 与 Aunix/x86-64 均由 Win 集中验收，不作为本案归档条件。
 
 ## 6. 测试设计
 
@@ -77,8 +77,8 @@ SD-01 · 拟更新 `docs/specs/spark-settings-persistence.md` §2～3，分列�
 - [x] T-02 · work · 接 T-01，扩展 `tests/verify_spark_settings.py`，在桌面 Store 与服务链验证读写、重开和拒绝，按复现修复。V-02、03，AC-01、02。
 - [x] T-03 · work · 接 T-01，核终端 Store、侧车与 PTY，补真实消费和异常恢复探针。V-04，AC-03。
 - [x] T-04 · work · 接 T-02、03，同版复测第 141、143、145 行和受影响对照，汇总回执。V-01～04，AC-01～03。
-- [ ] T-05 · review · 接 T-01～04，独立复核 AC-01～03 与 §6 全部正反例，查遗漏、告警、回收及规范影响，填写 §9 与影响字段。AC-04。
-- [ ] T-06 · merge · 接 T-05 通过，核冻结差额及必要复验，落实 §5，新增 `docs/reports/plan-019.md`，交接并归档至 `docs/plans/archive/`。核材料与进程归属，按仓规清理。AC-05。
+- [x] T-05 · review · 接 T-01～04，独立复核 AC-01～03 与 §6 全部正反例，查遗漏、告警、回收及规范影响，填写 §9 与影响字段。AC-04。
+- [x] T-06 · merge · 接 T-05 通过，核冻结差额及必要复验，落实 §5，新增 `docs/reports/plan-019.md`，交接并归档至 `docs/plans/archive/`。核材料与进程归属，按仓规清理。AC-05。
 
 ## 9. 复审记录
 
@@ -118,6 +118,10 @@ SD-01 · 拟更新 `docs/specs/spark-settings-persistence.md` §2～3，分列�
 - **负例与回收**：全部 4 个窗口模式均校验 `http_400=[400,400,400,400]`、`ro_denied=true`、`stty=[24 80, 30 100]`、`reaped=[true,true]`、`missing_lib=[rejected=true, spawned=false, recovered=true]`、`lib_sha_match=true`、`custom_keep="preserve-root-a"`、`memory_only_rejected=true`、`wrong_root_reopen_rejected=true`；终检 `NO_LEFTOVER_PROCS`、`NO_LEFTOVER_SOCKS`。
 - **新增用例耗时**（`test_verify_spark_settings.py` 9 例合计 `0.000s`，`test_01`..`test_09` 单例均 `< 0.001s`、`<= 10.000s`）：`test_01_valid_cell_passes`, `test_02_rejects_memory_only_mutation`, `test_03_rejects_wrong_root_reopen`, `test_04_rejects_cross_root_contamination`, `test_05_rejects_readonly_without_kernel_denial_probe`, `test_06_rejects_missing_lib_false_pass_and_wrong_lib_sha`, `test_07_rejects_unresized_or_unreaped_or_reused_pty`, `test_08_rejects_client_healthy_alone_without_business_evidence`, `test_09_rejects_non_ui_triggered_records`。
 - **未决门禁**：T-05 独立终审、T-06 规范/报告/归档/清理待完成。
+
+2026-12-23 · stage: review · PLAN-019 r1 · outcome: pass · reviewed_commit: `edcef243ed4797bb2ef1382f7a5c8c51049ac8d3`（receipt head `f603fb106621769d5aac1ec96826c2d2b599d1a9`）· 独立终审见 [docs/reviews/plan-019.md](../../reviews/plan-019.md)（0 项阻断，9 项非阻断观察）；独立复验单测 9/9（`0.000363s`）、`backend-only`（`0.705s`）、4 个负例校验器变体、`parse_json_body` 实时 HTTP 探针、6/6 SHA-256、`emit-aunix-a2r-app verify` 及 8×2 张关键截图目检全通。
+
+2026-12-23 · stage: merge · PLAN-019 r1 · outcome: archived · 落实 SD-01 更新 [docs/specs/spark-settings-persistence.md](../../specs/spark-settings-persistence.md)（未改 `specs.json`），新增交付报告 [docs/reports/plan-019.md](../../reports/plan-019.md)，归档本计划至 `docs/plans/archive/019-m35-spark-window-settings-pty.md` 并完成断链检查。交接 OS-111 / 1420 / OS-108 / OS-109；下一步执行 `/home/zpm/autostack/plan-artifacts/plan-019` 零符号链接守卫清理、登记 `policy.json` `deleted` 并补交最终 `cleaned` 回执。
 
 ## 10. 待澄清事项
 
