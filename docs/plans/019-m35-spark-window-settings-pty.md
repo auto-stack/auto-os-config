@@ -1,16 +1,16 @@
 ---
 plan_id: PLAN-019
-status: drafting
+status: execution_done
 feature_name: "M3.5 S5b · 设置中心三种窗口持久化、故障恢复与 PTY"
 author: [Codex]
 created_at: 2026-12-22
-updated_at: 2026-12-22
+updated_at: 2026-12-23
 plan_revision: 1
 supersedes_spec_components: []
 new_spec_components: []
 touched_goals: []
 affects: [auto-os-config/settings]
-current_step: 0
+current_step: 4
 total_steps: 6
 ---
 
@@ -37,7 +37,7 @@ Linux/ARM64，X11 或私有 Xvfb、AV 与 A2R、RQ、Python 3、Rust 服务、HT
 - [M3.5 S5b](../../../auto-lang/docs/design/strategy/v06-m35-delivery-roadmap.md#s5b) · [联合排期](../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#spark) · [首发范围](../../../auto-os/docs/specs/release/m3-release-app-scope.md) · [OS-105 报告](../../../auto-os/docs/reports/plan-105.md)。
 - [原始台账](../../../auto-os/docs/reports/plan-105-spark-ledger.json) 绑定 auto-os `09a90ca8`。文中序号按 `rows` 从 1 起，复验按入口、后端、窗型、场景与采用版本匹配。非首发 89 行按 2026-12-22 裁定移交 [M8 完成后](../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#after-m8)，不扩大本案范围。
 - [Config-018](../reports/plan-018.md)、[设置持久化合同](../specs/spark-settings-persistence.md)。`d5523a69` 已有四窗生命周期、backend-only 和分离的 V-04 动态库及 PTY 证据，三种模式未由窗内脚本完成业务。第 139 行 AV 独立窗保留为对照。
-- `tests/verify_spark_settings.py` 的 `run_backend_only` 与 `run_x11_mode` 分开判定。`auto-os-config-back/src/config_root.rs` 定义根选择。接 [OS-110](../../../auto-os/docs/plans/110-m35-spark-window-validation.md) T-02 的工具及核心库接口，最终核采用库摘要。只读消费 Term 的公共接口，与其他产品仓并行。
+- `tests/verify_spark_settings.py` 的 `run_backend_only` 与 `run_x11_mode` 分开判定。`auto-os-config-back/src/config_root.rs` 定义根选择。接 [OS-110](../../../auto-os/docs/plans/archive/110-m35-spark-window-validation.md) T-02 的工具及核心库接口，最终核采用库摘要。只读消费 Term 的公共接口，与其他产品仓并行。
 
 ## 5. 详细设计
 
@@ -73,16 +73,51 @@ SD-01 · 拟更新 `docs/specs/spark-settings-persistence.md` §2～3，分列�
 
 仅获后续执行授权后，按 AutoOS 应用仓规约在独立 `auto-os-config` 主检出 `main` 单写，禁用组合子模块开发。 登记 `$HOME/autostack/plan-artifacts/plan-019/auto-os-config/<round>/`，按仓隔离。涉及其他仓先确认写入者与各仓规则。按下列编号跟踪，在 §9 记实际结果。
 
-- [ ] T-01 · work · 接 OS-110 T-02，核 `run_x11_mode` 与终端入口及加载路径，建立私有双根对照。V-01，AC-01。
-- [ ] T-02 · work · 接 T-01，扩展 `tests/verify_spark_settings.py`，在桌面 Store 与服务链验证读写、重开和拒绝，按复现修复。V-02、03，AC-01、02。
-- [ ] T-03 · work · 接 T-01，核终端 Store、侧车与 PTY，补真实消费和异常恢复探针。V-04，AC-03。
-- [ ] T-04 · work · 接 T-02、03，同版复测第 141、143、145 行和受影响对照，汇总回执。V-01～04，AC-01～03。
+- [x] T-01 · work · 接 OS-110 T-02，核 `run_x11_mode` 与终端入口及加载路径，建立私有双根对照。V-01，AC-01。
+- [x] T-02 · work · 接 T-01，扩展 `tests/verify_spark_settings.py`，在桌面 Store 与服务链验证读写、重开和拒绝，按复现修复。V-02、03，AC-01、02。
+- [x] T-03 · work · 接 T-01，核终端 Store、侧车与 PTY，补真实消费和异常恢复探针。V-04，AC-03。
+- [x] T-04 · work · 接 T-02、03，同版复测第 141、143、145 行和受影响对照，汇总回执。V-01～04，AC-01～03。
 - [ ] T-05 · review · 接 T-01～04，独立复核 AC-01～03 与 §6 全部正反例，查遗漏、告警、回收及规范影响，填写 §9 与影响字段。AC-04。
 - [ ] T-06 · merge · 接 T-05 通过，核冻结差额及必要复验，落实 §5，新增 `docs/reports/plan-019.md`，交接并归档至 `docs/plans/archive/`。核材料与进程归属，按仓规清理。AC-05。
 
 ## 9. 复审记录
 
 2026-12-22 · stage: new · PLAN-019 r1 · outcome: pass · 仅规划 · next: work（待执行授权）。以首次提交本案完整 r1 正文的 auto-os-config 主线版本 §1～8 为规划基准。所有任务和实测均未启动，无复审或签收结论。
+
+2026-12-23 · stage: work · PLAN-019 r1 · 用户 `/goal` 授权执行 `work -> review -> merge`。单写主检出 `/home/zpm/autostack/auto-os-config` `main`（基线 `d18d4f8d506a4ad93caa3d0d743d737a3a228133`），同步修正 §4 OS-110 归档链接。开始 T-01。
+
+2026-12-23 · stage: work · PLAN-019 r1 · outcome: execution_done · head: `edcef243ed4797bb2ef1382f7a5c8c51049ac8d3`（product: `ff6a0b2`, tests: `edcef24`）· next: review（T-05 独立终审，随后 T-06 规范/报告/归档/清理）。
+
+- **定位与修复（仅 `auto-os-config`，零兄弟仓修改，零 `Cargo.lock` 改动）**：
+  - `auto/src/front/desktop_store.at` & `desktop_page.at`：新增 `Reload` 消息与红框错误横幅（含「重试加载」按钮），保持页签与控件可见，支持故障恢复后窗内重试。
+  - `auto/src/front/autoterm_store.at`：`.Open` 在 `termSpawn <= 0` 时写 `term_status = "error: engine unavailable"`，确保缺库可辨识。
+  - Bug #1（`auto/src/front/app.at`）：补 `use desktop_store: DesktopCfg` 及 `.Init` 调用，修复 A2R 发射器下 `desktop_page.store` 与 `Modules.desktop_store` 隔离问题。
+  - Bug #2（`auto/src/front/modules_store.at` & `sidebar.at`）：为 `members`/`grps`/`sa` 增加 `slug` 别名，规避 `auto-ui` `rust.rs:15312` `value_field_access` 将 `"id"` 强转为 `i32` `0` 导致侧栏无法切换 AutoTerm 与折叠 Harness（非阻塞上游记录）。
+  - Bug #3（`auto-os-config-back/src/main.rs`）：将 Axum `ExtractJson` 替换为原始 `Bytes` + `serde_json::from_slice`（非法 JSON 返回 HTTP 400），修复 `auto-lang` VM `http.put` 省略 `Content-Type: application/json` 引发 HTTP 415 导致 `Save failed`（非阻塞上游记录）。另清理 `main.rs` 未用 `put` 导入。
+  - 测试发现与非阻塞上游记录：`auto-ui` `rqhost.rs:99-102` 将 `Named::Space` 映射为 `VK_SPACE` 而丢弃文本，`tests/verify_spark_settings.py` 在 RQ PTY 会话使用 `SHELL=/bin/bash` 与无空格花括号命令 `{echo,...}>$T/p1;{stty,size}>$T/s1`（零兄弟仓改动）；`av-rq` 在约 4.2 fps 下设置 `delay_s=0.30` 与短环境变量 `$T` 防止受控 `text_input` 丢键；`autoterm_page.at` 暗色模式白底白字按钮（`New Session`/`Interrupt`/`Resize`）记为非阻塞视觉观察；`cargo test --lib` 37 passed / 5 pre-existing dev-host failures（`~/.config/autoos/ai-daemon.at`、`memory_total_mb`/drive、`roles`）。
+- **冻结产物与摘要（`$P_FINAL=/home/zpm/autostack/plan-artifacts/plan-019/auto-os-config/final`）**：
+  - `auto-os-config-back-server`: `7b5b4a8934a392f060b41ed50663997b9d8ad400b6d30a518a30b4861d234afd`
+  - `libauto_os_config_back.so`: `11bbfe873ad47284975b0ce6190d06dff57d7ec7d8f4638b3063a331c537869b`
+  - `auto-ui-tool`: `efa63d6dc3f0ea121613336e4652c25be041951d138d2538496582d8609d958c`
+  - `emit-aunix-a2r-app`: `7fa751babc3700c3cd7f09a4486caf8e346a4ce75e6600e036365f10cc939188`
+  - `auto`: `94d0bbc0da8cd28759a4faa857d98d8f1b2e90b367cee6591513e289c766e39c`
+  - `libautoterm_core.so` (`auto-term@c6aeaaf`): `0a3a233402a1e2f1f81a8dc6ec507937b8b7e79e55a4facc1c0679a512dd4ad5`
+  - A2R 包：`source_sha256=fd847522455bafad9284a0c731bd541497f05ad576ccdd642a88f24638c6cfa9`，`elf_sha256=0a3182eb4cc983f5459acb9869354f41340f50304748c839f7a570516aab1a99`，`manifest_sha256=1d80cdfba5b02526373bfe90951a9cce71b5eac91117cc450997a9d730868fe4`（`emit-aunix-a2r-app verify` 通过，`arch=aarch64`, `engine=a2r`, `signature_status=spark-arm64-dev-unsigned`）。
+- **测试模块耗时与结果（`final/` 同版冻结复测，均使用 prebuilt 环境变量，无隐式 cargo/rustc，debug/incremental）**：
+
+| 模块 / 模式 | 矩阵行 | 结果 | 用例/检查 | runner 耗时 | wall 耗时 | `wgpu_retries` | 回收 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `tests/test_verify_spark_settings.py` | 校验器单测 | PASS | 9/9（每例 `<= 10.000s` 守卫） | `0.000s` | `0.06s` | n/a | n/a |
+| `tests/ace_acceptance.py -v` | 既有验收 | PASS | 4/4 | `16.018s` | `16.06s` | n/a | OK |
+| `verify_spark_settings.py --mode backend-only` | 非 X11 | PASS | 双根/400×4/0o555/并发/损坏/.bak | n/a | `0.69s` | n/a | `port_released=true` |
+| `verify_spark_settings.py --mode av-independent` | 139 对照 | PASS | V-02/03/04 全通，PID `3927208->3928136` | `165.547s` | ~`166s` | `0` | `port_released=true` |
+| `verify_spark_settings.py --mode av-rq` | 141 目标 | PASS | V-02/03/04 全通，PID `3935197->3937359` | `188.941s` | ~`189s` | `0` | `adopted/listener_gone/port_released=true` |
+| `verify_spark_settings.py --mode a2r-independent` | 143 目标 | PASS | V-02/03/04 全通，PID `3953906->3954007` | `30.604s` | ~`31s` | `0` | `port_released=true` |
+| `verify_spark_settings.py --mode a2r-rq` | 145 目标 | PASS | V-02/03/04 全通，PID `3964518->3964651` | `76.213s` | ~`76s` | `0` | `adopted/listener_gone/port_released=true` |
+
+- **负例与回收**：全部 4 个窗口模式均校验 `http_400=[400,400,400,400]`、`ro_denied=true`、`stty=[24 80, 30 100]`、`reaped=[true,true]`、`missing_lib=[rejected=true, spawned=false, recovered=true]`、`lib_sha_match=true`、`custom_keep="preserve-root-a"`、`memory_only_rejected=true`、`wrong_root_reopen_rejected=true`；终检 `NO_LEFTOVER_PROCS`、`NO_LEFTOVER_SOCKS`。
+- **新增用例耗时**（`test_verify_spark_settings.py` 9 例合计 `0.000s`，`test_01`..`test_09` 单例均 `< 0.001s`、`<= 10.000s`）：`test_01_valid_cell_passes`, `test_02_rejects_memory_only_mutation`, `test_03_rejects_wrong_root_reopen`, `test_04_rejects_cross_root_contamination`, `test_05_rejects_readonly_without_kernel_denial_probe`, `test_06_rejects_missing_lib_false_pass_and_wrong_lib_sha`, `test_07_rejects_unresized_or_unreaped_or_reused_pty`, `test_08_rejects_client_healthy_alone_without_business_evidence`, `test_09_rejects_non_ui_triggered_records`。
+- **未决门禁**：T-05 独立终审、T-06 规范/报告/归档/清理待完成。
 
 ## 10. 待澄清事项
 
