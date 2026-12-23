@@ -123,6 +123,8 @@ SD-01 · 拟更新 `docs/specs/spark-settings-persistence.md` §2～3，分列�
 
 2026-12-23 · stage: merge · PLAN-019 r1 · outcome: archived · 落实 SD-01 更新 [docs/specs/spark-settings-persistence.md](../../specs/spark-settings-persistence.md)（未改 `specs.json`），新增交付报告 [docs/reports/plan-019.md](../../reports/plan-019.md)，归档本计划至 `docs/plans/archive/019-m35-spark-window-settings-pty.md` 并完成断链检查。交接 OS-111 / 1420 / OS-108 / OS-109；下一步执行 `/home/zpm/autostack/plan-artifacts/plan-019` 零符号链接守卫清理、登记 `policy.json` `deleted` 并补交最终 `cleaned` 回执。
 
+2026-12-23 · stage: merge · PLAN-019 r1 · outcome: cleaned · archived_commit: `48d7ad44132d5e016f3c854f8309dd2376e7dc1b` · 零符号链接守卫通过（`SYMLINKS=0`），已删除 `/home/zpm/autostack/plan-artifacts/plan-019`（`93560` 文件 / `21378965285` 字节，耗时 `1.8365s`），登记 `/home/zpm/autostack/plan-artifacts/.retention/policy.json`（`status: "deleted"`）；终检 `NO_LEFTOVER_PROCS`、`NO_LEFTOVER_SOCKS`。无远端推送，全案闭环。
+
 ## 10. 待澄清事项
 
 Config 与 Term 负责人在 T-01 核对会话页在三种模式下的后端选择和核心库身份。若存在版本缺件，明确影响范围并协调补齐，不能用独立 PTY 测试替代窗内验收。
