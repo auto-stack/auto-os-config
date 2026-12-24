@@ -26,6 +26,7 @@ import re
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -185,6 +186,50 @@ def validate_fault_recovery(record: dict[str, Any] | None) -> tuple[bool, list[s
     return (not errs), errs
 
 
+def _make_minimal_x86_64_elf() -> bytes:
+    """Minimal valid 64-byte ELF64 ET_DYN x86-64 header for wrong-arch negative control."""
+    hdr = bytearray(64)
+    hdr[0:4] = b"\x7fELF"
+    hdr[4] = 2  # ELFCLASS64
+    hdr[5] = 1  # ELFDATA2LSB
+    hdr[6] = 1  # EV_CURRENT
+    hdr[16:18] = (3).to_bytes(2, "little")   # ET_DYN
+    hdr[18:20] = (62).to_bytes(2, "little")  # EM_X86_64
+    hdr[20:24] = (1).to_bytes(4, "little")   # EV_CURRENT
+    hdr[52:54] = (64).to_bytes(2, "little")  # e_ehsize
+    return bytes(hdr)
+
+
+def validate_sidecar_controls(record: dict[str, Any] | None) -> tuple[bool, list[str]]:
+    errs: list[str] = []
+    if not isinstance(record, dict):
+        return False, ["sidecar_controls missing"]
+    for name in ("missing_sidecar", "tampered_sidecar", "wrong_arch_sidecar", "forged_manifest_sidecar"):
+        sub = record.get(name)
+        if not isinstance(sub, dict):
+            errs.append(f"sidecar_controls.{name}: missing")
+            continue
+        if sub.get("verify_rejected") is not True:
+            errs.append(f"sidecar_controls.{name}: verify_rejected must be true")
+        if sub.get("startup_rejected") is not True:
+            errs.append(f"sidecar_controls.{name}: startup_rejected must be true")
+        if sub.get("spawned_child") is not False:
+            errs.append(f"sidecar_controls.{name}: spawned_child must be false")
+        if not str(sub.get("error") or "").strip():
+            errs.append(f"sidecar_controls.{name}: missing error detail")
+    ov = record.get("env_override")
+    if not isinstance(ov, dict):
+        errs.append("sidecar_controls.env_override: missing")
+    else:
+        if ov.get("startup_rejected") is not True:
+            errs.append("sidecar_controls.env_override: startup_rejected must be true")
+        if ov.get("spawned_child") is not False:
+            errs.append("sidecar_controls.env_override: spawned_child must be false")
+        if "rejecting AUTOTERM_ENGINE_DLL override in packaged mode" not in str(ov.get("error") or ""):
+            errs.append("sidecar_controls.env_override: missing packaged override diagnostic")
+    return (not errs), errs
+
+
 def validate_pty_business(record: dict[str, Any] | None) -> tuple[bool, list[str]]:
     errs: list[str] = []
     if not isinstance(record, dict):
@@ -195,6 +240,8 @@ def validate_pty_business(record: dict[str, Any] | None) -> tuple[bool, list[str
         errs.append("pty_business: lib_mapped must be true")
     if not record.get("expected_lib_sha256") or record.get("mapped_lib_sha256") != record.get("expected_lib_sha256"):
         errs.append("pty_business: mapped_lib_sha256 mismatch")
+    if record.get("expected_lib_path") and record.get("mapped_lib_path") != record.get("expected_lib_path"):
+        errs.append("pty_business: mapped_lib_path mismatch")
     pid1 = record.get("shell_pid_1")
     pid2 = record.get("shell_pid_2")
     if not pid1 or not record.get("pty_fd_1"):
@@ -217,6 +264,10 @@ def validate_pty_business(record: dict[str, Any] | None) -> tuple[bool, list[str
         errs.append("pty_business: missing_lib_spawned_child must be false")
     if record.get("missing_lib_recovered") is not True:
         errs.append("pty_business: missing_lib_recovered must be true")
+    if record.get("sidecar_controls") is not None:
+        ok_sc, e_sc = validate_sidecar_controls(record.get("sidecar_controls"))
+        if not ok_sc:
+            errs.extend(e_sc)
     return (not errs), errs
 
 
@@ -242,6 +293,10 @@ def validate_window_cell(record: dict[str, Any]) -> tuple[bool, list[str]]:
     ok_f, e_f = validate_fault_recovery(record.get("fault_recovery"))
     if not ok_f:
         errs.extend(e_f)
+    if mode.startswith("a2r-"):
+        pty_rec = record.get("pty_business")
+        if not isinstance(pty_rec, dict) or not isinstance(pty_rec.get("sidecar_controls"), dict):
+            errs.append("pty_business: sidecar_controls required for A2R sealed package modes")
     ok_p, e_p = validate_pty_business(record.get("pty_business"))
     if not ok_p:
         errs.extend(e_p)
@@ -963,14 +1018,193 @@ def prepare_a2r_package(
         text=True,
     )
     assert "ELF64" in elf_hdr and "AArch64" in elf_hdr, elf_hdr
+    native_libs = manifest.get("native_libs") or []
+    sc_entry = next((x for x in native_libs if x.get("path") == "lib/libautoterm_core.so"), None)
+    assert sc_entry is not None, f"sealed A2R package missing lib/libautoterm_core.so in package-manifest.json: {native_libs}"
+    sidecar_path = pkg_dir / sc_entry["path"]
+    assert sidecar_path.is_file() and not sidecar_path.is_symlink(), f"invalid sealed sidecar: {sidecar_path}"
+    sidecar_sha = sha256_file(sidecar_path)
+    assert sidecar_sha == sc_entry["sha256"], f"sealed sidecar sha mismatch: {sidecar_sha} != {sc_entry['sha256']}"
+    sc_hdr = subprocess.check_output(
+        ["readelf", "-hW", str(sidecar_path)],
+        env={**os.environ, "LC_ALL": "C"},
+        text=True,
+    )
+    assert "ELF64" in sc_hdr and "AArch64" in sc_hdr, sc_hdr
     meta = {
         "manifest": manifest,
         "release": release,
         "entry_bin": entry_bin,
         "pkg_dir": pkg_dir,
         "rel_path": rel_path,
+        "sidecar_path": sidecar_path,
+        "sidecar_sha256": sidecar_sha,
     }
     return pkg_dir, entry_bin, meta
+
+
+def _run_sidecar_probe(
+    emit_bin: pathlib.Path,
+    pkg_dir: pathlib.Path,
+    rel_path: pathlib.Path,
+    entry_rel: str,
+    sess_dir: pathlib.Path,
+    cfg_root: pathlib.Path,
+    ui_state_path: pathlib.Path,
+    daemon_port: int,
+    *,
+    env_override: pathlib.Path | None = None,
+    check_verify: bool = True,
+) -> dict[str, Any]:
+    sess_dir.mkdir(parents=True, exist_ok=True)
+    verify_rejected = False
+    verify_err = ""
+    if check_verify:
+        vr = subprocess.run(
+            [str(emit_bin), "verify", "--package-target", "spark-arm64-dev", "--pkg", str(pkg_dir), "--release", str(rel_path)],
+            capture_output=True, text=True, timeout=15,
+        )
+        verify_rejected = vr.returncode != 0
+        verify_err = (vr.stderr or vr.stdout).strip()[-400:]
+
+    env = make_isolated_env(sess_dir, x11=True)
+    env["AUTOOS_CONFIG_ROOT"] = str(cfg_root)
+    env["AUTOOS_UI_STATE_PATH"] = str(ui_state_path)
+    env["AUTOOS_DAEMON"] = f"http://127.0.0.1:{daemon_port}"
+    env["AUTO_VM_WINDOW"] = "1280x800"
+    if env_override is not None:
+        env["AUTOTERM_ENGINE_DLL"] = str(env_override)
+    else:
+        env.pop("AUTOTERM_ENGINE_DLL", None)
+
+    entry_bin = pkg_dir / entry_rel
+    proc = subprocess.Popen(
+        [str(entry_bin)], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    spawned_child = False
+    try:
+        out_b, err_b = proc.communicate(timeout=6.0)
+        rc = proc.returncode
+        startup_rejected = rc != 0
+        err_txt = (err_b.decode("utf-8", errors="replace") + "\n" + out_b.decode("utf-8", errors="replace")).strip()
+    except subprocess.TimeoutExpired:
+        sh_pid, _ = find_shell_pty_in_tree(proc.pid)
+        spawned_child = sh_pid is not None
+        proc.kill()
+        out_b, err_b = proc.communicate(timeout=5.0)
+        rc = proc.returncode
+        startup_rejected = False
+        err_txt = f"unexpectedly kept running (timeout): {(err_b or out_b).decode('utf-8', errors='replace')[-300:]}"
+    return {
+        "verify_rejected": verify_rejected,
+        "verify_error": verify_err,
+        "startup_rejected": startup_rejected,
+        "startup_rc": rc,
+        "spawned_child": spawned_child,
+        "error": err_txt[-500:],
+    }
+
+
+def run_a2r_sidecar_negative_controls(
+    rdir: pathlib.Path,
+    emit_bin: pathlib.Path,
+    a2r_meta: dict[str, Any],
+    cfg_root: pathlib.Path,
+    ui_state_path: pathlib.Path,
+    daemon_port: int,
+    override_lib: pathlib.Path,
+) -> dict[str, Any]:
+    """Verify sealed-package sidecar fail-closed gates on isolated package copies only."""
+    src_pkg: pathlib.Path = a2r_meta["pkg_dir"]
+    src_rel: pathlib.Path = a2r_meta["rel_path"]
+    entry_rel = str(a2r_meta["manifest"]["entry"])
+    def _make_tree_writable(tree: pathlib.Path) -> None:
+        if not tree.exists():
+            return
+        for cur, dirs, files in os.walk(tree):
+            cur_p = pathlib.Path(cur)
+            try:
+                cur_p.chmod(cur_p.stat().st_mode | stat.S_IWUSR | stat.S_IXUSR)
+            except OSError:
+                pass
+            for fn in files:
+                fp = cur_p / fn
+                if fp.is_symlink():
+                    continue
+                try:
+                    fp.chmod(fp.stat().st_mode | stat.S_IWUSR)
+                except OSError:
+                    pass
+
+    base = rdir / "sidecar-negatives"
+    if base.exists():
+        _make_tree_writable(base)
+        shutil.rmtree(base)
+    base.mkdir(parents=True, exist_ok=True)
+    orig_sidecar_sha = a2r_meta["sidecar_sha256"]
+
+    def make_copy(name: str) -> tuple[pathlib.Path, pathlib.Path]:
+        cdir = base / name / "pkg"
+        shutil.copytree(src_pkg, cdir)
+        _make_tree_writable(cdir)
+        crel = base / name / src_rel.name
+        shutil.copy2(src_rel, crel)
+        crel.chmod(crel.stat().st_mode | stat.S_IWUSR)
+        return cdir, crel
+
+    results: dict[str, Any] = {}
+
+    # 1. Missing sidecar
+    p1, r1 = make_copy("missing")
+    (p1 / "lib" / "libautoterm_core.so").unlink()
+    results["missing_sidecar"] = _run_sidecar_probe(
+        emit_bin, p1, r1, entry_rel, base / "missing" / "sess", cfg_root, ui_state_path, daemon_port
+    )
+
+    # 2. Tampered sidecar bytes
+    p2, r2 = make_copy("tampered")
+    so2 = p2 / "lib" / "libautoterm_core.so"
+    raw2 = bytearray(so2.read_bytes())
+    raw2[-1] ^= 0xFF
+    so2.write_bytes(bytes(raw2))
+    results["tampered_sidecar"] = _run_sidecar_probe(
+        emit_bin, p2, r2, entry_rel, base / "tampered" / "sess", cfg_root, ui_state_path, daemon_port
+    )
+
+    # 3. Wrong-arch ELF (x86-64)
+    p3, r3 = make_copy("wrong-arch")
+    (p3 / "lib" / "libautoterm_core.so").write_bytes(_make_minimal_x86_64_elf())
+    results["wrong_arch_sidecar"] = _run_sidecar_probe(
+        emit_bin, p3, r3, entry_rel, base / "wrong-arch" / "sess", cfg_root, ui_state_path, daemon_port
+    )
+
+    # 4. Tampered lib + forged package-manifest.json (original release.json & compile-time pin)
+    p4, r4 = make_copy("forged-manifest")
+    so4 = p4 / "lib" / "libautoterm_core.so"
+    raw4 = bytearray(so4.read_bytes())
+    raw4[-1] ^= 0xAA
+    so4.write_bytes(bytes(raw4))
+    man4_path = p4 / "package-manifest.json"
+    man4 = json.loads(man4_path.read_text(encoding="utf-8"))
+    for item in man4.get("native_libs") or []:
+        if item.get("path") == "lib/libautoterm_core.so":
+            item["sha256"] = sha256_file(so4)
+    man4_path.write_text(json.dumps(man4, indent=2) + "\n", encoding="utf-8")
+    results["forged_manifest_sidecar"] = _run_sidecar_probe(
+        emit_bin, p4, r4, entry_rel, base / "forged-manifest" / "sess", cfg_root, ui_state_path, daemon_port
+    )
+
+    # 5. Explicit AUTOTERM_ENGINE_DLL override on untouched valid package
+    results["env_override"] = _run_sidecar_probe(
+        emit_bin, src_pkg, src_rel, entry_rel, base / "env-override" / "sess",
+        cfg_root, ui_state_path, daemon_port, env_override=override_lib, check_verify=False,
+    )
+
+    # Original sealed package must remain untouched
+    assert sha256_file(src_pkg / "lib" / "libautoterm_core.so") == orig_sidecar_sha
+    ok, errs = validate_sidecar_controls(results)
+    assert ok, f"A2R sidecar negative controls failed: {errs} -> {json.dumps(results, ensure_ascii=False)}"
+    return results
 
 
 class WindowSession:
@@ -994,6 +1228,7 @@ class WindowSession:
         ui_root: pathlib.Path,
         lang_root: pathlib.Path | None,
         term_lib: pathlib.Path | None,
+        force_env_override: pathlib.Path | None = None,
         force_bridge_zero: bool = False,
         mcp_port: int | None = None,
         av_script: str | None = None,
@@ -1026,7 +1261,14 @@ class WindowSession:
         self.env["AUTOOS_UI_STATE_PATH"] = str(ui_state_path)
         self.env["AUTOOS_DAEMON"] = f"http://127.0.0.1:{daemon_port}"
         self.env["AUTO_VM_WINDOW"] = "1280x800"
-        if term_lib is not None:
+        if self.is_a2r:
+            # SD-03: sealed A2R packages must load their bundled lib/libautoterm_core.so;
+            # strip any inherited AUTOTERM_ENGINE_DLL unless explicitly testing override rejection.
+            if force_env_override is not None:
+                self.env["AUTOTERM_ENGINE_DLL"] = str(force_env_override)
+            else:
+                self.env.pop("AUTOTERM_ENGINE_DLL", None)
+        elif term_lib is not None:
             self.env["AUTOTERM_ENGINE_DLL"] = str(term_lib)
         else:
             self.env.pop("AUTOTERM_ENGINE_DLL", None)
@@ -1811,7 +2053,9 @@ def _drive_rq_xtest(
     print(f"[{mode}] phase v04-pty", file=sys.stderr, flush=True)
     port_t = pick_port()
     dm_t = start_daemon(ctx["daemon_bin"], home_dir=rdir / "h", config_root=root_a, xdg_data_home=rdir / "d", ui_state_path=ui_state, port=port_t)
-    expected_lib_sha = sha256_file(ctx["term_lib"])
+    is_a2r = mode.startswith("a2r-")
+    expected_lib_path = str(ctx["a2r_meta"]["sidecar_path"].resolve()) if is_a2r else None
+    expected_lib_sha = ctx["a2r_meta"]["sidecar_sha256"] if is_a2r else sha256_file(ctx["term_lib"])
     proof = rdir / "p1"
     stty1 = rdir / "s1"
     stty2 = rdir / "s2"
@@ -1835,6 +2079,8 @@ def _drive_rq_xtest(
             pid_pty_1 = wait_for(lambda: find_shell_pty_in_tree(s_t.client_proc.pid)[0] and find_shell_pty_in_tree(s_t.client_proc.pid), timeout=10.0)
             shell_pid_1, pty_fd_1 = pid_pty_1 if pid_pty_1 else (None, None)
             assert mapped and mapped["sha256"] == expected_lib_sha, mapped
+            if expected_lib_path is not None:
+                assert str(pathlib.Path(mapped["path"]).resolve()) == expected_lib_path, (mapped["path"], expected_lib_path)
             assert shell_pid_1 and pty_fd_1, (shell_pid_1, pty_fd_1)
 
             # Use space-free bash brace expansion because upstream rqhost.rs drops Named::Space text.
@@ -1880,43 +2126,53 @@ def _drive_rq_xtest(
         assert lg_t is True, "rqhost listener leaked after v04-pty"
         time.sleep(0.6)
 
-        # Missing library refusal (isolated copy removed) & recovery
-        missing_dir = rdir / "missing-lib"
-        missing_dir.mkdir(parents=True, exist_ok=True)
-        missing_copy = missing_dir / "libautoterm_core.so"
-        shutil.copy2(ctx["term_lib"], missing_copy)
-        missing_copy.unlink()
-        common_no_lib = dict(ctx["common"])
-        common_no_lib["term_lib"] = missing_copy
-        s_ml = WindowSession(
-            mode=mode, sess_dir=rdir / "v04-missing", short_run=root / f"{ep_base}6", endpoint=f"{ep_base}6",
-            cfg_root=root_a, ui_state_path=ui_state, daemon_port=port_t,
-            force_bridge_zero=force_b0, **common_no_lib,
-        )
-        s_ml.start(wait_s=3.5)
-        retries += s_ml.wgpu_retries
-        drv_ml = X11Driver(display_name, s_ml.windows[0])
-        try:
-            time.sleep(0.3)
-            drv_ml.click(*COORD_SIDEBAR_AUTOTERM, wait_s=0.9)
-            img_ml_idle = drv_ml.capture(shots / "v04-missing-idle.png")
-            drv_ml.click(*COORD_TERM_NEW, wait_s=1.2)
-            ml_shell, _ = find_shell_pty_in_tree(s_ml.client_proc.pid)
-            img_ml_err = drv_ml.capture(shots / "v04-missing-lib.png")
-            status_diff_px = drv_ml.region_diff_pixels(img_ml_idle, img_ml_err, (360, 70, 620, 108))
-            ml_log = s_ml.client_log.read_text(encoding="utf-8", errors="replace")
-            ml_log_err = any(tok in ml_log for tok in ("libautoterm_core", "term-engine", "engine unavailable", "autoterm"))
-            ml_rejected = (ml_shell is None) and (ml_log_err or status_diff_px > 40)
-            assert ml_rejected, f"missing lib refusal lacked observable evidence: shell={ml_shell} status_diff_px={status_diff_px} log_err={ml_log_err}"
-        finally:
-            drv_ml.close()
-        s_ml.stop()
-        time.sleep(0.6)
+        sidecar_controls: dict[str, Any] | None = None
+        if is_a2r:
+            # SD-03 sealed package: verify fail-closed gates on isolated copies without modifying the original.
+            sidecar_controls = run_a2r_sidecar_negative_controls(
+                rdir, ctx["emit_bin"], ctx["a2r_meta"], root_a, ui_state, port_t, ctx["term_lib"]
+            )
+            ml_rejected = sidecar_controls["missing_sidecar"]["startup_rejected"]
+            ml_shell = None if not sidecar_controls["missing_sidecar"]["spawned_child"] else 1
+            common_restored = dict(ctx["common"])
+        else:
+            # AV dev mode: preserve interactive missing-lib refusal & `error: engine unavailable` check.
+            missing_dir = rdir / "missing-lib"
+            missing_dir.mkdir(parents=True, exist_ok=True)
+            missing_copy = missing_dir / "libautoterm_core.so"
+            shutil.copy2(ctx["term_lib"], missing_copy)
+            missing_copy.unlink()
+            common_no_lib = dict(ctx["common"])
+            common_no_lib["term_lib"] = missing_copy
+            s_ml = WindowSession(
+                mode=mode, sess_dir=rdir / "v04-missing", short_run=root / f"{ep_base}6", endpoint=f"{ep_base}6",
+                cfg_root=root_a, ui_state_path=ui_state, daemon_port=port_t,
+                force_bridge_zero=force_b0, **common_no_lib,
+            )
+            s_ml.start(wait_s=3.5)
+            retries += s_ml.wgpu_retries
+            drv_ml = X11Driver(display_name, s_ml.windows[0])
+            try:
+                time.sleep(0.3)
+                drv_ml.click(*COORD_SIDEBAR_AUTOTERM, wait_s=0.9)
+                img_ml_idle = drv_ml.capture(shots / "v04-missing-idle.png")
+                drv_ml.click(*COORD_TERM_NEW, wait_s=1.2)
+                ml_shell, _ = find_shell_pty_in_tree(s_ml.client_proc.pid)
+                img_ml_err = drv_ml.capture(shots / "v04-missing-lib.png")
+                status_diff_px = drv_ml.region_diff_pixels(img_ml_idle, img_ml_err, (360, 70, 620, 108))
+                ml_log = s_ml.client_log.read_text(encoding="utf-8", errors="replace")
+                ml_log_err = any(tok in ml_log for tok in ("libautoterm_core", "term-engine", "engine unavailable", "autoterm"))
+                ml_rejected = (ml_shell is None) and (ml_log_err or status_diff_px > 40)
+                assert ml_rejected, f"missing lib refusal lacked observable evidence: shell={ml_shell} status_diff_px={status_diff_px} log_err={ml_log_err}"
+            finally:
+                drv_ml.close()
+            s_ml.stop()
+            time.sleep(0.6)
 
-        # Restore copy and verify recovery
-        shutil.copy2(ctx["term_lib"], missing_copy)
-        common_restored = dict(ctx["common"])
-        common_restored["term_lib"] = missing_copy
+            # Restore copy and verify recovery
+            shutil.copy2(ctx["term_lib"], missing_copy)
+            common_restored = dict(ctx["common"])
+            common_restored["term_lib"] = missing_copy
         proof_rec = rdir / "pr"
         s_mr = WindowSession(
             mode=mode, sess_dir=rdir / "v04-restored", short_run=root / f"{ep_base}7", endpoint=f"{ep_base}7",
@@ -2005,6 +2261,8 @@ def _drive_rq_xtest(
         "lib_mapped": bool(mapped),
         "expected_lib_sha256": expected_lib_sha,
         "mapped_lib_sha256": mapped["sha256"] if mapped else None,
+        "expected_lib_path": expected_lib_path,
+        "mapped_lib_path": str(pathlib.Path(mapped["path"]).resolve()) if mapped else None,
         "shell_pid_1": shell_pid_1,
         "pty_fd_1": pty_fd_1,
         "marker_echo_ok": True,
@@ -2017,6 +2275,7 @@ def _drive_rq_xtest(
         "missing_lib_rejected": ml_rejected,
         "missing_lib_spawned_child": ml_shell is not None,
         "missing_lib_recovered": True,
+        "sidecar_controls": sidecar_controls,
     }
     return sr, fr, pty, ev_meta
 
@@ -2224,7 +2483,8 @@ def _drive_a2r_independent(
     port_t = pick_port()
     mcp_t = pick_port()
     dm_t = start_daemon(ctx["daemon_bin"], home_dir=rdir / "h", config_root=root_a, xdg_data_home=rdir / "d", ui_state_path=ui_state, port=port_t)
-    expected_lib_sha = sha256_file(ctx["term_lib"])
+    expected_lib_path = str(ctx["a2r_meta"]["sidecar_path"].resolve())
+    expected_lib_sha = ctx["a2r_meta"]["sidecar_sha256"]
     proof = rdir / "pty_a2r_ind.txt"
     stty1 = rdir / "stty1_a2r_ind.txt"
     stty2 = rdir / "stty2_a2r_ind.txt"
@@ -2250,6 +2510,7 @@ def _drive_a2r_independent(
         pid_pty_1 = wait_for(lambda: find_shell_pty_in_tree(s_t.client_proc.pid)[0] and find_shell_pty_in_tree(s_t.client_proc.pid), timeout=10.0)
         shell_pid_1, pty_fd_1 = pid_pty_1 if pid_pty_1 else (None, None)
         assert mapped and mapped["sha256"] == expected_lib_sha
+        assert str(pathlib.Path(mapped["path"]).resolve()) == expected_lib_path, (mapped["path"], expected_lib_path)
         assert shell_pid_1 and pty_fd_1
 
         _, snap_t = mcp_text(mcp_t, "autoui_snapshot")
@@ -2257,7 +2518,7 @@ def _drive_a2r_independent(
         send_id = _find_btn_id(snap_t, "Send")
         assert mcp_text(mcp_t, "autoui_type", {"element_id": in_id, "text": f"echo {token} > {proof}; stty size > {stty1}"})[0]
         assert mcp_text(mcp_t, "autoui_action", {"element_id": send_id, "action": "press"})[0]
-        wait_for(lambda: proof.exists() and stty1.exists(), timeout=10.0)
+        wait_for(lambda: proof.exists() and stty1.exists() and bool(stty1.read_text(encoding="utf-8").strip()), timeout=15.0)
         assert proof.exists() and token in proof.read_text(encoding="utf-8")
         assert stty1.exists() and stty1.read_text(encoding="utf-8").strip() == "24 80"
 
@@ -2295,51 +2556,19 @@ def _drive_a2r_independent(
         s_t.stop()
         time.sleep(0.6)
 
-        # Missing library refusal & recovery
-        missing_dir = rdir / "missing-lib"
-        missing_dir.mkdir(parents=True, exist_ok=True)
-        missing_copy = missing_dir / "libautoterm_core.so"
-        shutil.copy2(ctx["term_lib"], missing_copy)
-        missing_copy.unlink()
-        common_no_lib = dict(ctx["common"])
-        common_no_lib["term_lib"] = missing_copy
-        mcp_ml = pick_port()
-        s_ml = WindowSession(
-            mode="a2r-independent", sess_dir=rdir / "v04-missing", short_run=root / "ra5", endpoint=None,
-            cfg_root=root_a, ui_state_path=ui_state, daemon_port=port_t, mcp_port=mcp_ml, **common_no_lib,
+        # SD-03 sealed package negative controls on isolated copies + recovery on untouched original
+        sidecar_controls = run_a2r_sidecar_negative_controls(
+            rdir, ctx["emit_bin"], ctx["a2r_meta"], root_a, ui_state, port_t, ctx["term_lib"]
         )
-        s_ml.start(wait_s=1.0)
-        retries += s_ml.wgpu_retries
-        _wait_mcp_ready(mcp_ml)
-        time.sleep(0.6)
-        drv_ml = X11Driver(display_name, s_ml.windows[0])
-        try:
-            drv_ml.click(*COORD_SIDEBAR_AUTOTERM, wait_s=0.9)
-        finally:
-            drv_ml.close()
-        _, snap_ml = mcp_text(mcp_ml, "autoui_snapshot")
-        assert mcp_text(mcp_ml, "autoui_action", {"element_id": _find_btn_id(snap_ml, "New Session"), "action": "press"})[0]
-        time.sleep(0.8)
-        st_ml = parse_mcp_state(mcp_text(mcp_ml, "autoui_state")[1])
-        ml_shell, _ = find_shell_pty_in_tree(s_ml.client_proc.pid)
-        ml_rejected = (
-            st_ml.get("auto_term_page.store.term_handle") == "0"
-            and st_ml.get("auto_term_page.store.term_status") == "error: engine unavailable"
-            and ml_shell is None
-        )
-        assert ml_rejected, (st_ml.get("auto_term_page.store.term_handle"), st_ml.get("auto_term_page.store.term_status"), ml_shell)
-        s_ml.stop()
-        time.sleep(0.6)
+        ml_rejected = sidecar_controls["missing_sidecar"]["startup_rejected"]
+        ml_shell = None if not sidecar_controls["missing_sidecar"]["spawned_child"] else 1
 
-        # Restore isolated copy and verify recovery
-        shutil.copy2(ctx["term_lib"], missing_copy)
-        common_res = dict(ctx["common"])
-        common_res["term_lib"] = missing_copy
+        # Recover using untouched original sealed package (no AUTOTERM_ENGINE_DLL)
         mcp_mr = pick_port()
         proof_rec = rdir / "pty_rec_a2r_ind.txt"
         s_mr = WindowSession(
             mode="a2r-independent", sess_dir=rdir / "v04-restored", short_run=root / "ra6", endpoint=None,
-            cfg_root=root_a, ui_state_path=ui_state, daemon_port=port_t, mcp_port=mcp_mr, **common_res,
+            cfg_root=root_a, ui_state_path=ui_state, daemon_port=port_t, mcp_port=mcp_mr, **ctx["common"],
         )
         s_mr.start(wait_s=1.0)
         retries += s_mr.wgpu_retries
@@ -2425,6 +2654,8 @@ def _drive_a2r_independent(
         "lib_mapped": bool(mapped),
         "expected_lib_sha256": expected_lib_sha,
         "mapped_lib_sha256": mapped["sha256"] if mapped else None,
+        "expected_lib_path": expected_lib_path,
+        "mapped_lib_path": str(pathlib.Path(mapped["path"]).resolve()) if mapped else None,
         "shell_pid_1": shell_pid_1,
         "pty_fd_1": pty_fd_1,
         "marker_echo_ok": True,
@@ -2437,6 +2668,7 @@ def _drive_a2r_independent(
         "missing_lib_rejected": ml_rejected,
         "missing_lib_spawned_child": ml_shell is not None,
         "missing_lib_recovered": True,
+        "sidecar_controls": sidecar_controls,
     }
     return sr, fr, pty, ev_meta
 
@@ -2463,7 +2695,6 @@ def run_x11_mode(root: pathlib.Path, mode: str) -> dict[str, Any]:
 
     assert tool.is_file(), f"missing tool: {tool}"
     assert daemon_bin.is_file(), f"missing daemon: {daemon_bin}"
-    assert term_lib.is_file(), f"missing libautoterm_core.so: {term_lib}"
     if mode == "av-rq":
         assert auto_bin.is_file(), f"missing auto bin: {auto_bin}"
     a2r_meta: dict[str, Any] | None = None
@@ -2471,6 +2702,10 @@ def run_x11_mode(root: pathlib.Path, mode: str) -> dict[str, Any]:
     if is_a2r:
         assert emit_bin.is_file(), f"missing emit-aunix-a2r-app: {emit_bin}"
         _, a2r_entry, a2r_meta = prepare_a2r_package(root, app_dir, emit_bin, ui_root)
+        if not term_lib.is_file():
+            term_lib = a2r_meta["sidecar_path"]
+    else:
+        assert term_lib.is_file(), f"missing libautoterm_core.so: {term_lib}"
 
     rdir = root / f"mode-{mode}"
     if rdir.exists():
@@ -2487,6 +2722,8 @@ def run_x11_mode(root: pathlib.Path, mode: str) -> dict[str, Any]:
     ctx = {
         "daemon_bin": daemon_bin,
         "term_lib": term_lib,
+        "emit_bin": emit_bin,
+        "a2r_meta": a2r_meta,
         "common": {
             "tool": tool,
             "auto_bin": auto_bin,

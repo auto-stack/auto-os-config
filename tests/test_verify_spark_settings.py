@@ -76,12 +76,24 @@ def good_fault_recovery() -> dict:
     }
 
 
+def good_sidecar_controls() -> dict:
+    return {
+        "missing_sidecar": {"verify_rejected": True, "startup_rejected": True, "spawned_child": False, "error": "missing"},
+        "tampered_sidecar": {"verify_rejected": True, "startup_rejected": True, "spawned_child": False, "error": "digest mismatch"},
+        "wrong_arch_sidecar": {"verify_rejected": True, "startup_rejected": True, "spawned_child": False, "error": "wrong arch"},
+        "forged_manifest_sidecar": {"verify_rejected": True, "startup_rejected": True, "spawned_child": False, "error": "pin mismatch"},
+        "env_override": {"startup_rejected": True, "spawned_child": False, "error": "rejecting AUTOTERM_ENGINE_DLL override in packaged mode"},
+    }
+
+
 def good_pty_business() -> dict:
     return {
         "ui_triggered": True,
         "lib_mapped": True,
         "expected_lib_sha256": "libsha1",
         "mapped_lib_sha256": "libsha1",
+        "expected_lib_path": "/pkg/lib/libautoterm_core.so",
+        "mapped_lib_path": "/pkg/lib/libautoterm_core.so",
         "shell_pid_1": 1001,
         "pty_fd_1": "/dev/pts/4",
         "marker_echo_ok": True,
@@ -94,6 +106,7 @@ def good_pty_business() -> dict:
         "missing_lib_rejected": True,
         "missing_lib_spawned_child": False,
         "missing_lib_recovered": True,
+        "sidecar_controls": good_sidecar_controls(),
     }
 
 
@@ -218,6 +231,35 @@ class VerifySparkSettingsValidatorTests(unittest.TestCase):
         ok_p, errs_p = VSS.validate_pty_business(p)
         self.assertFalse(ok_p)
         self.assertTrue(any("ui_triggered" in e for e in errs_p), errs_p)
+
+    def test_10_a2r_requires_sidecar_controls_and_rejects_path_or_override_gaps(self) -> None:
+        cell = good_window_cell()
+        cell["pty_business"]["sidecar_controls"] = None
+        ok, errs = VSS.validate_window_cell(cell)
+        self.assertFalse(ok)
+        self.assertTrue(any("sidecar_controls" in e for e in errs), errs)
+
+        p = good_pty_business()
+        p["mapped_lib_path"] = "/host/auto-term/libautoterm_core.so"
+        ok_p, errs_p = VSS.validate_pty_business(p)
+        self.assertFalse(ok_p)
+        self.assertTrue(any("mapped_lib_path" in e for e in errs_p), errs_p)
+
+        sc = good_sidecar_controls()
+        sc["env_override"]["error"] = "generic failure"
+        ok_s, errs_s = VSS.validate_sidecar_controls(sc)
+        self.assertFalse(ok_s)
+        self.assertTrue(any("override diagnostic" in e for e in errs_s), errs_s)
+
+        sc2 = good_sidecar_controls()
+        sc2["forged_manifest_sidecar"]["startup_rejected"] = False
+        ok_s2, errs_s2 = VSS.validate_sidecar_controls(sc2)
+        self.assertFalse(ok_s2)
+        self.assertTrue(any("forged_manifest_sidecar" in e for e in errs_s2), errs_s2)
+
+        hdr = VSS._make_minimal_x86_64_elf()
+        self.assertEqual(hdr[:4], b"\x7fELF")
+        self.assertEqual(int.from_bytes(hdr[18:20], "little"), 62)
 
 
 if __name__ == "__main__":
