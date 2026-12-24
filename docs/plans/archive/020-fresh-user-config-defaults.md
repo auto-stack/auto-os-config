@@ -1,10 +1,10 @@
 ---
 plan_id: PLAN-020
-status: execution_done
+status: archived
 feature_name: "M3 · 新用户默认配置回落"
 author: [Codex]
 created_at: 2026-12-23
-updated_at: 2026-12-23
+updated_at: 2026-12-24
 plan_revision: 1
 supersedes_spec_components: []
 new_spec_components: []
@@ -18,7 +18,7 @@ total_steps: 6
 
 ## 0. 变更摘要
 
-修复 [OS-109](../../auto-os/docs/plans/109-m3-installed-system-acceptance.md) 在 `d06-r03` 空盘安装机上的首败（auto-os 债务 `OS109-CONFIG-FRESH-USER-NO-DEFAULTS`）：空白安装的普通用户没有 `~/.config/autoos/apps/*/config.at` 与 `ai-*.at`，设置后端 `GET /api/config/:id` 对五个单文件模块一律 404，设置应用点任何项都 `Save failed`。2026-12-23 用户裁定立计划修复并重冻 D06。
+修复 [OS-109](../../../../auto-os/docs/plans/archive/109-m3-installed-system-acceptance.md) 在 `d06-r03` 空盘安装机上的首败（auto-os 债务 `OS109-CONFIG-FRESH-USER-NO-DEFAULTS`）：空白安装的普通用户没有 `~/.config/autoos/apps/*/config.at` 与 `ai-*.at`，设置后端 `GET /api/config/:id` 对五个单文件模块一律 404，设置应用点任何项都 `Save failed`。2026-12-23 用户裁定立计划修复并重冻 D06。
 
 ## 1. 目标
 
@@ -95,3 +95,16 @@ next: 以 T-01 + T-05 重出 D06 候选（r05），同版空盘机重验 C07-A�
 
 - AC-02 在 OS-109 侧完成：后端以 T-01 + T-05 重构建（ELF `4f3eb662…`），D06 重冻为 `d06-r05`（auto-os `docs/reports/plan-109-freeze.json`，门禁 rc=0）；新空盘安装机 36/36 身份一致；普通用户在设置应用点主题保存成功（不再 `Save failed`），`apps/desktop/config.at` 连同父目录建立，切页编辑合并保留原字段，重开与重启后文件/接口读回一致，非法值仍 400。strace 留档 `plan-artifacts/plan-109/auto-os/c07a/r05-strace-put.txt`（无 `Content-Type` 的 PUT → 200）。
 - 交回本仓的遗留：重开后主题按钮高亮仍为深色、与保存的 `dark_theme : "false"` 不一致，且布尔被写成字符串——auto-os 债务 `OS109-CONFIG-THEME-READBACK`（open），另立计划处理。
+
+### 2026-12-24 · stage: review · 归档复审（Win 主检出）
+
+- `reviewed_commit: ebdc161`（Windows 主检出 `D:/autostack/auto-os-config`，非 Spark 冻结机；装机态证据只做文档对账，未重跑）。记录见 [docs/reviews/plan-020.md](../../reviews/plan-020.md)「归档复审」节，结论 **pass**。
+- 逐项核验 AC-01/AC-02 与 §9 主张均成立：`cargo test -p auto-os-config-back` 复跑 lib 47 + bin 1 全过（exit 0）；`defaults.rs` 五个空体模板、`read_file_module_at` 仅 `NotFound` 回落、`meta.default`、`write_file_module_inner` 首存建父目录均与 §5 一致；auto-os `docs/plans/DEBTS.md` 中 `OS109-CONFIG-FRESH-USER-NO-DEFAULTS` 已 closed，`plan-109-freeze.json` 候选为 `d06-r05`。
+- **名实出入（非缺陷）**：§9 T-05 所记的 `AnyJson` 提取器已被后合入的 PLAN-019（`141e2fd`）改写为 `Bytes` + `parse_json_body`，四带体端点行为不变（无头 200、畸形 400），现行规范以 [spark-settings-persistence.md](../../specs/spark-settings-persistence.md) 为准。
+- 遗留登记：`docs/plans/KNOWN-DEBT-AND-RISKS.md` 新增 020 三行（registry 构造重复、非 `NotFound` 分支无直接单测、主题复读债务在外仓）。
+
+### 2026-12-24 · stage: merge · PLAN-020 r1 · outcome: archived
+
+- 规范沉淀 SD-01：更新 [docs/specs/spark-settings-persistence.md](../../specs/spark-settings-persistence.md) §2（新用户默认回落）与 §3，未改 `specs.json`。
+- 新增交付报告 [docs/reports/plan-020.md](../../reports/plan-020.md)；本计划移入 `docs/plans/archive/` 并修正文内链接。auto-os（`DEBTS.md`、OS-109 归档件）与 auto-lang（M3/M3.5 排期、交付路线图、v0.6 路线图）共五处入链同步改为归档路径。
+- 清理：本案证据全部在 Spark 侧 `plan-artifacts/plan-109/auto-os/c07a/`（归 OS-109 持有），Windows 本机无 `plan-020/auto-os-config` 暂存目录，无可清理项；本仓无本案 worktree。

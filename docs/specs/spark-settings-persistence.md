@@ -1,6 +1,6 @@
 # spark-settings-persistence — Spark 设置中心装载、双根隔离、持久化与故障恢复
 
-状态：current-state（PLAN-019 · M3.5 S5b C07 窗内持久化、故障恢复与 PTY 实测沉淀）。日期：2026-12-23。
+状态：current-state（PLAN-019 · M3.5 S5b C07 窗内持久化、故障恢复与 PTY 实测沉淀；PLAN-020 · 新用户默认回落）。日期：2026-12-24。
 
 ## 职责与边界
 
@@ -25,6 +25,14 @@
 - **A2R Store 连线与侧栏 `slug` 别名（PLAN-019 修复）**：`app.at` 显式引入 `use desktop_store: DesktopCfg` 并在 `.Init` 调用 `DesktopCfg.Init("desktop")`，避免 A2R 发射器将 `DesktopPage.store` 与 `Modules.desktop_store` 隔离；`modules_store.at` 与 `sidebar.at` 为 `members`/`grps`/`sa` 增加 `slug` 别名，规避 `auto-ui` `rust.rs:15312` 将 `"id"` 强转为 `i32` `0`。
 - **AutoTerm 缺库可辨识拒绝（PLAN-019 修复）**：`autoterm_store.at` 在 `.Open` 遇到 `termSpawn <= 0` 时写入 `.term_status = "error: engine unavailable"`，不产生子 shell 进程，恢复核心库副本后重开成功。
 
+### 新用户默认回落（PLAN-020）
+
+- **缺文件回落到内嵌模板**：`auto-os-config-back/src/defaults.rs::default_source` 为五个基线单文件模块（`desktop`、`autoterm`、`ai-daemon`、`ai-client`、`auto-musk`）各内嵌一份只含合法根节点的空体（`defaults/*.at`）；`core.rs::read_file_module_at` 仅在 `ErrorKind::NotFound` 且模板命中时返回模板内容，权限等其它读错误原样报出。模板取空体而非开发机现值，不带个人路径、主题或供应商密钥，桌面宿主对缺省值的既有解释不变。
+- **来源标明**：`GET /api/config/:id` 的内容来自模板时 `meta.default` 为 `true`，读盘文件时不加该字段；回落读不落盘。
+- **首存建目录**：`write_file_module_inner` 在落盘前 `create_dir_all(parent)`，新用户首次保存即建立 `~/.config/autoos/apps/<app>/config.at`；复读为写入值且无 `meta.default`。
+- **不回落的范围**：集合模块缺目录仍返回空集；未登记模板的 drop-in 单文件模块缺文件仍报读错误。
+- **连带行为变化（均良性）**：`delete_block_json` 缺文件时 404 文案由 `could not read` 变为 `child block '<x>' not found` 且无写副作用；`enum_self_*` 缺文件返回空清单；`test_daemon_proxy` 缺 `ai-daemon.at` 报 `provider '' not found in config`。全仓无依赖「缺文件 404」的消费方。
+
 ## 3. 已验证能力与边界/阻断
 
 | 维度 | 状态 | 依据 / 移交 |
@@ -39,6 +47,7 @@
 | B08 系统模块盘点 | **无内置网络/音频/电源/IME** | `DEFAULT_REGISTRY_ATOM` 仅 9 个内置模块：`desktop`、`autoterm`、`ai-daemon`、`ai-client`、`auto-musk`、`roles`、`skills`、`modes`、`musk-harness-roles` |
 | Rust 单测（`cargo test --offline --lib`） | **37 PASS / 5 FAIL（既有环境依赖）** | 3 项直读真实 `~/.config/autoos/` 未隔离（`roles_list_get_put_roundtrip`、`config_get_put_roundtrip`、`put_creates_bak`）；2 项依赖 Windows `system_info_json()`（`system_info_dashboard_fields`、`system_info_fields_present_and_typed`） |
 | 既有非阻断跨仓观察（PLAN-019 记录） | **记录待上游收口** | `auto-ui` `rust.rs:15312`（`"id"` 强转 `i32`）、`auto-ui` `rqhost.rs:99-102`（`Named::Space` 丢文本）、`auto-lang` VM `http.put`（缺 `Content-Type`）、`desktop_store.at:26-28`（`accent` 镜像不回读 `loadAccent()`）、`autoterm_page.at` 暗色对比度 |
+| 空盘安装新用户读写（`d06-r05`，PLAN-020） | **PASS**（OS-109 C07-A 重验） | 五模块 GET 200 且 `default: true`；普通用户保存主题成功、切页编辑合并保留原字段、重开与重启后文件与接口读回一致，非法值仍 400；strace 留档无 `Content-Type` 的 PUT → 200。遗留主题高亮复读为 auto-os 债务 `OS109-CONFIG-THEME-READBACK`（open） |
 
 ### 三种目标模式实测与 PTY 消费路径（PLAN-019）
 
@@ -47,4 +56,4 @@
 
 ## 4. 相关
 
-[配置概览](00-overview.md) · [计划 017](../plans/archive/017-m35-spark-settings.md) · [交付报告 017](../reports/plan-017.md) · [独立复审 017](../reviews/plan-017.md) · [计划 018](../plans/archive/018-m3-settings-persistence-and-pty.md) · [交付报告 018](../reports/plan-018.md) · [独立复审 018](../reviews/plan-018.md) · [计划 019](../plans/archive/019-m35-spark-window-settings-pty.md) · [交付报告 019](../reports/plan-019.md) · [独立复审 019](../reviews/plan-019.md)
+[配置概览](00-overview.md) · [计划 017](../plans/archive/017-m35-spark-settings.md) · [交付报告 017](../reports/plan-017.md) · [独立复审 017](../reviews/plan-017.md) · [计划 018](../plans/archive/018-m3-settings-persistence-and-pty.md) · [交付报告 018](../reports/plan-018.md) · [独立复审 018](../reviews/plan-018.md) · [计划 019](../plans/archive/019-m35-spark-window-settings-pty.md) · [交付报告 019](../reports/plan-019.md) · [独立复审 019](../reviews/plan-019.md) · [计划 020](../plans/archive/020-fresh-user-config-defaults.md) · [交付报告 020](../reports/plan-020.md) · [独立复审 020](../reviews/plan-020.md)

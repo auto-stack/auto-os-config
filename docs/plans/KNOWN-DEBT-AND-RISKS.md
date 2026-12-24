@@ -42,6 +42,9 @@
 | 013 | 已知限制 | **MCP 陈旧 vnode id press 竞态**：.Tick 200ms 重建滚动 vnode id，快照→action 窗口内 id 失效——单次 press 可能落空或误触（实测误触导航离页）。smoke 以重试+ensureTermPage 复位绕开；上游候选=id 锚定（元素稳定键）。 | `scripts/autoterm-vm-smoke.mjs` |
 | 013 | 已知限制 | **宿主直关窗口的引擎子进程清理未显式验证**：Close=free 在案；用户直接关桌面窗口时的 cmd 子进程孤儿化行为未测（ConPTY 随进程退出的清理预期成立，观察项）。 | `auto/src/front/autoterm_store.at` |
 | 013 | 已知限制 | **interrupt 双投递对 cmd 的击穿副作用**：桌面实测 interrupt 后会话可整体退出（Control-Break 双投递）而非仅中断当前命令——003 §4.1 语义边界内，smoke 以统计/Control-Break/退出三态证据判定。 | `scripts/autoterm-vm-smoke.mjs` |
+| 020复审 | 一致性遗漏 | `require_module_at` 内联重写了 `merged_registry()` 的 baseline + `merged_with_dropins` 两行，语义一致但需同步演化（如 drop-in 路径规则变化）。建议收敛为单一构造点。 | `auto-os-config-back/src/core.rs` |
+| 020复审 | 已知限制 | 「非 `NotFound` 读错误不回落」一支只有代码走查，无直接单测（Windows 难以稳定构造权限拒绝读错误）；实现为 `Err(e)` 原样报出，正确性经走查确认。 | `auto-os-config-back/src/core.rs::read_file_module_at` |
+| 020复审 | 已知限制 | **设置应用重开后主题高亮不反映已保存值**（`d06-r05` 装机复验暴露；布尔被写成字符串 `"false"`，是否相关待查）。归属 auto-os 债务 `OS109-CONFIG-THEME-READBACK`（open），本仓未修，另立计划。 | `auto/src/front/desktop_store.at`、`desktop_page.at` |
 
 ## 📋 未来增强
 

@@ -60,3 +60,18 @@ verdict: pass with notes
 §9 T-05 四条主张逐条核对：① strace 定位缺头 415——机制成立但原始记录未落盘（F-1）；② 四端点 AnyJson + `app()` 抽取——与 diff 一致；③ 48 测试——复跑吻合；④ 无头走业务判定、带头不变、非 JSON 体 400——测试断言与 axum 源码行为一致。AC-01 维持；AC-02 仍待 T-04 空盘机复验。
 
 pass with notes
+
+## 归档复审
+
+2026-12-24 · stage: review · reviewed_commit: ebdc161（HEAD，Windows 主检出；工作树仅未跟踪 `auto/` 目录）
+
+范围：归档前核对两次复审之后的增量（T-04 交 OS-109、PLAN-019 合入对本案改动的覆盖）。装机态在 Spark，本次不重跑 D06，只对文档与冻结清单对账。
+
+- **复跑**：`cargo test -p auto-os-config-back` lib **47 passed** + bin **1 passed**（`put_without_content_type_is_parsed_as_json`），doc-tests 0，exit 0——与 T-05 增量复审一致。
+- **AC-01 成立**：`src/defaults.rs` 五个模板均为单行空体（`desktop {}` 等），无路径与密钥；`core.rs::read_file_module_at` 仅 `ErrorKind::NotFound` 且 `default_source` 命中时回落，其余读错误原样报出；`get_config_json_at` 仅在回落时加 `meta.default`；`write_file_module_inner` 落盘前 `create_dir_all(parent)`。
+- **AC-02 成立（文档对账）**：auto-os `docs/plans/DEBTS.md` 的 `OS109-CONFIG-FRESH-USER-NO-DEFAULTS` 已于 2026-12-23 closed，关闭记录引 `36ca54f` + `a94390e`；`docs/reports/plan-109-freeze.json` 候选 `d06-r05`；OS-109 归档件 §9 C07-A 记 r05 装机复验通过并留 `c07a/r05-strace-put.txt`（T-05 复审 F-1 的原始抓包未留档一项已由此补齐）。本机未复核这些文件的内容，Spark 侧证据随 OS-109 持有。
+- **名实出入（info）**：`a94390e` 引入的 `AnyJson` 提取器在 PLAN-019 `141e2fd` 中被改写为 `Bytes` + `parse_json_body`，`main.rs` 现已无 `AnyJson`。四带体端点集合相同、语义不变（单测仍过），现行规范写的是 `parse_json_body`，无需改代码；§9 T-05 的记录保留为当时事实。
+- **告警（info，既有）**：`auto-os-config-back` lib 3 条未用变量告警（`fmt`/`parsed` 等，`system_info_json` 一带，2026-08-29 引入），非本案改动；依赖 `auto-host-runtime`/`auto-terminal-core` 的 17+1 条告警来自 auto-lang 主检出当前工作树，同样与本案无关。
+- **环境观察（info）**：在本机直接 `cargo build` 会向 `Cargo.lock` 写入 `chrono` 等 47 行（兄弟仓 auto-lang 主检出含未提交的 `rust/` 变更，`a2r-std` 新增 `chrono` 依赖），已 `git checkout` 还原、未入库。Spark 冻结机未受影响；本仓 `Cargo.lock` 何时跟随上游同步由 auto-lang 侧提交决定。
+
+verdict: pass
