@@ -35,6 +35,8 @@ use theme_store: Theme
 // 收割引擎输出快照)。
 use autoterm_page: AutoTermPage
 use autoterm_store: AutoTerm
+// PLAN-115 (ACS-16B): Read-only System Capabilities view alongside System Overview.
+use acs_capabilities: AcsCapabilitiesPage
 use back.api: SysDiskItem, system_info, fetchModulesRaw, modulesCount, moduleAt
 
 // auto-os/PLAN-057 T-03：官方主题包主题名导入（031 合同消费面——pac `dep
@@ -326,6 +328,9 @@ widget App {
                         if .store.active_view_name == "autoterm_page" {
                             AutoTermPage(key: .store.active_id) { }
                         }
+                        if .store.active_view_name == "acs_capabilities" || .store.active_kind == "capabilities" {
+                            AcsCapabilitiesPage(key: "acs-capabilities") { }
+                        }
                         if .store.active_view_name == "" && .store.active_kind == "file" {
                             if .store.active_id == "ai-daemon" {
                                 DaemonView(module_id: .store.active_id, key: .store.active_id) { }
@@ -338,7 +343,7 @@ widget App {
                         if .store.active_view_name == "" && .store.active_kind == "collection" {
                             CollectionBrowser(module_id: .store.active_id, read_only: .store.read_only, key: .store.active_id) { }
                         }
-                        if .store.active_kind != "" && .store.active_kind != "file" && .store.active_kind != "collection" {
+                        if .store.active_kind != "" && .store.active_kind != "file" && .store.active_kind != "collection" && .store.active_kind != "capabilities" {
                             col (style: "state-msg flex-1 flex flex-col items-center justify-center gap-[0px]") {
                                 text (text: "Custom remote modules were removed in Plan 006 (createComponent(Vue) protocol retired).", style: "text-base text-muted") {}
                             }

@@ -31,7 +31,7 @@ use modules_store: Modules
 // 主题/accent 已收编进「显示」页（PickTheme 双写 + PickAccent）。
 
 widget Sidebar {
-    msg Msg { SearchChanged(str), SelectModule(str), ToggleGroup(str), SelectOverview }
+    msg Msg { SearchChanged(str), SelectModule(str), ToggleGroup(str), SelectOverview, SelectCapabilities }
 
     view {
         aside (style: "sidebar flex flex-col w-[280px] h-full shrink-0 bg-card border-r border-border rounded-b-2xl") {
@@ -91,6 +91,22 @@ widget Sidebar {
                                             }
                                         }
                                     }
+                                    sidebar_menu_item {
+                                        sidebar_menu_button (onclick: .SelectCapabilities, active: .store.active_kind == "capabilities", size: "lg", key: "acs-caps",
+                                            style: if .store.active_kind == "capabilities" {
+                                                "nav-item flex w-full items-start justify-start gap-3 rounded-md px-3 py-[10px] text-sm text-left text-primary font-medium bg-primary/10 select-none cursor-pointer transition-colors h-[50px] mb-1"
+                                            } else {
+                                                "nav-item flex w-full items-start justify-start gap-3 rounded-md px-3 py-[10px] text-sm text-left text-foreground select-none cursor-pointer transition-colors hover:bg-secondary h-[50px] mb-1"
+                                            }) {
+                                            row (style: "items-center gap-2") {
+                                                text "🧩" {}
+                                                col (style: "items-start") {
+                                                    text "System Capabilities" (style: "nav-name") {}
+                                                    text "Read-only local capability status" (style: "text-xs text-muted-foreground") {}
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -109,6 +125,22 @@ widget Sidebar {
                                         col (style: "items-start") {
                                             text "System Overview" (style: "nav-name") {}
                                             text "System information dashboard" (style: "text-xs text-muted-foreground") {}
+                                        }
+                                    }
+                                }
+                            }
+                            sidebar_menu_item {
+                                sidebar_menu_button (onclick: .SelectCapabilities, active: .store.active_kind == "capabilities", size: "lg", key: "acs-caps-search",
+                                    style: if .store.active_kind == "capabilities" {
+                                        "nav-item flex w-full items-start justify-start gap-3 rounded-md px-3 py-[10px] text-sm text-left text-primary font-medium bg-primary/10 select-none cursor-pointer transition-colors h-[50px] mb-1"
+                                    } else {
+                                        "nav-item flex w-full items-start justify-start gap-3 rounded-md px-3 py-[10px] text-sm text-left text-foreground select-none cursor-pointer transition-colors hover:bg-secondary h-[50px] mb-1"
+                                    }) {
+                                    row (style: "items-center gap-2") {
+                                        text "🧩" {}
+                                        col (style: "items-start") {
+                                            text "System Capabilities" (style: "nav-name") {}
+                                            text "Read-only local capability status" (style: "text-xs text-muted-foreground") {}
                                         }
                                     }
                                 }
@@ -203,5 +235,6 @@ widget Sidebar {
         .SelectModule(mid) -> { Modules.Select(mid) }
         .ToggleGroup(gid) -> { store.ToggleGroup(gid) }
         .SelectOverview -> { store.Overview() }
+        .SelectCapabilities -> { store.SelectCapabilities() }
     }
 }

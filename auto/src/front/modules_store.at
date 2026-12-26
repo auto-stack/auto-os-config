@@ -54,7 +54,7 @@ store Modules {
         var has_results bool = true
     }
 
-    msg Msg { Init, Select(str), ToggleGroup(str), Search(str), Overview }
+    msg Msg { Init, Select(str), ToggleGroup(str), Search(str), Overview, SelectCapabilities }
 
     on {
         .Init -> {
@@ -586,6 +586,17 @@ store Modules {
             }
             .view_standalone = vs
             .has_results = any_hit
+        }
+
+        // PLAN-115 (ACS-16B): Read-only System Capabilities view alongside Overview.
+        .SelectCapabilities -> {
+            .error = ""
+            .active_id = "acs-capabilities"
+            .active_kind = "capabilities"
+            .active_view_name = "acs_capabilities"
+            .active_widgets = "{}"
+            .read_only = true
+            .title = "System Capabilities"
         }
     }
 }

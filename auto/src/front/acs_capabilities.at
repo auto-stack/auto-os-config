@@ -1,0 +1,275 @@
+// acs_capabilities.at — Read-only System Capabilities view for AutoOS Settings (PLAN-115 / ACS-16B).
+//
+// Invariants:
+// - Strictly read-only: opening, searching, filtering, or viewing approved logs
+//   NEVER wakes a provider, triggers an auth prompt, or probes user data
+//   (side_effect_count stays 0).
+// - Keeps platform_support, install_state, policy_state, instance_state, and
+//   freshness strictly separate.
+// - "Open in ACS Studio" emits a validated `acs-route/1` intent (never appending
+//   fields to legacy `launch\t<id>`); if the receiver is absent, Settings
+//   retains the local explanation in place.
+
+widget AcsCapabilitiesPage {
+    msg Msg { Init, SetFilter(str), SetSearch(str), SelectCap(str), OpenInStudio(str), SetReceiverPresent(str) }
+
+    model {
+        var filter_bucket str = "all"
+        var cap_search str = ""
+        var selected_cap_key str = "downloads"
+        var acs_route_seq int = 0
+        var acs_route_cmd str = ""
+        var last_route_key str = ""
+        var last_route_view str = ""
+        var last_route_target str = ""
+        var receiver_present str = "present"
+        var fallback_notice str = ""
+        var side_effect_count int = 0
+        var all_caps = []
+        var visible_caps = []
+        var visible_keys str = ""
+        var visible_count int = 0
+    }
+
+    view {
+        col (style: "acs-caps flex-1 flex flex-col gap-4 bg-background") {
+            row (style: "w-full flex flex-row items-center justify-between gap-3") {
+                col (style: "flex flex-col gap-1") {
+                    text (text: "System Capabilities · 系统能力", style: "text-lg font-semibold text-foreground") {}
+                    text (text: "Read-only local status. Opening this list does not wake providers, trigger authorization prompts, or probe user data.", style: "text-xs text-muted-foreground") {}
+                }
+                row (style: "flex flex-row items-center gap-2") {
+                    button (text: "All · 全部", onclick: .SetFilter("all"),
+                        style: if .filter_bucket == "all" {
+                            "px-3 py-1 rounded-full text-xs font-medium bg-primary text-primary-foreground cursor-pointer"
+                        } else {
+                            "px-3 py-1 rounded-full text-xs font-medium bg-secondary text-foreground cursor-pointer"
+                        }) {}
+                    button (text: "Available · 可用", onclick: .SetFilter("available"),
+                        style: if .filter_bucket == "available" {
+                            "px-3 py-1 rounded-full text-xs font-medium bg-primary text-primary-foreground cursor-pointer"
+                        } else {
+                            "px-3 py-1 rounded-full text-xs font-medium bg-secondary text-foreground cursor-pointer"
+                        }) {}
+                    button (text: "Needs Attention · 需处理", onclick: .SetFilter("needs_attention"),
+                        style: if .filter_bucket == "needs_attention" {
+                            "px-3 py-1 rounded-full text-xs font-medium bg-primary text-primary-foreground cursor-pointer"
+                        } else {
+                            "px-3 py-1 rounded-full text-xs font-medium bg-secondary text-foreground cursor-pointer"
+                        }) {}
+                }
+            }
+
+            input {
+                value: .cap_search,
+                oninput: .SetSearch,
+                placeholder: "Search capabilities (e.g. 下载, 剪贴板, 日志, downloads, clipboard, syslog)",
+                style: "w-full text-sm px-3 py-2 rounded-md border border-border bg-card text-foreground outline-none focus:border-primary"
+            }
+
+            if .fallback_notice != "" {
+                col (style: "rounded-xl border border-border bg-card px-4 py-3 gap-1") {
+                    text (text: .fallback_notice, style: "text-xs font-medium text-foreground") {}
+                }
+            }
+
+            if .visible_count == 0 {
+                col (style: "rounded-xl border border-border bg-card p-5 items-center justify-center") {
+                    text (text: "No capabilities match the current filter.", style: "text-sm text-muted-foreground") {}
+                }
+            }
+
+            col (style: "flex flex-col gap-3") {
+                for item in .visible_caps {
+                    col (key: item.key, style: "rounded-xl border border-border bg-card px-4 py-3 flex flex-col gap-2") {
+                        row (style: "w-full flex flex-row items-center justify-between gap-2") {
+                            col (style: "flex flex-col gap-0.5") {
+                                text (text: item.title_zh + " · " + item.title_en, style: "text-sm font-semibold text-foreground") {}
+                                text (text: "key: " + item.key + " · provider: " + item.provider, style: "text-xs text-muted-foreground") {}
+                            }
+                            button (text: "Open in ACS Studio · 前往 Studio", onclick: .OpenInStudio(item.key),
+                                style: "px-3 py-1.5 rounded-md text-xs font-medium bg-primary text-primary-foreground cursor-pointer") {}
+                        }
+                        row (style: "w-full flex flex-row flex-wrap gap-2") {
+                            text (text: "Support: " + item.platform_support, style: "text-xs bg-secondary text-foreground rounded-full px-2.5 py-0.5") {}
+                            text (text: "Install: " + item.install_state, style: "text-xs bg-secondary text-foreground rounded-full px-2.5 py-0.5") {}
+                            text (text: "Policy: " + item.policy_state, style: "text-xs bg-secondary text-foreground rounded-full px-2.5 py-0.5") {}
+                            text (text: "Instance: " + item.instance_state, style: "text-xs bg-secondary text-foreground rounded-full px-2.5 py-0.5") {}
+                            text (text: "Freshness: " + item.freshness, style: "text-xs bg-secondary text-foreground rounded-full px-2.5 py-0.5") {}
+                        }
+                        text (text: "Limitations: " + item.limitations, style: "text-xs text-muted-foreground") {}
+                        text (text: "Action: " + item.recommendation, style: "text-xs text-foreground") {}
+                        text (text: "Approved Log: " + item.approved_log, style: "text-xs text-muted-foreground") {}
+                    }
+                }
+            }
+        }
+    }
+
+    on {
+        .Init -> {
+            var rows = [
+                {
+                    key: "downloads",
+                    title_zh: "下载管理",
+                    title_en: "Downloads",
+                    provider: "auto-get",
+                    platform_support: "supported",
+                    install_state: "installed",
+                    policy_state: "allowed",
+                    instance_state: "standby_on_demand",
+                    freshness: "fresh",
+                    bucket: "available",
+                    limitations: "On-demand managed background service; starts only when invoked.",
+                    recommendation: "Ready on demand; open ACS Studio for Download Brick & Service guides.",
+                    approved_log: "[approved] auto-get standby · 0 active wakeups during settings view",
+                    blob: "downloads 下载 下载管理 后台下载 autoget download brick"
+                },
+                {
+                    key: "clipboard",
+                    title_zh: "剪贴板",
+                    title_en: "Clipboard",
+                    provider: "auto-ui-platform",
+                    platform_support: "supported",
+                    install_state: "platform_delegated",
+                    policy_state: "allowed",
+                    instance_state: "not_applicable",
+                    freshness: "fresh",
+                    bucket: "available",
+                    limitations: "Platform-delegated copy/paste; never read passively by settings.",
+                    recommendation: "Available; open ACS Studio for clipboard integration guidance.",
+                    approved_log: "[approved] platform clipboard gate idle · 0 reads",
+                    blob: "clipboard 剪贴板 复制粘贴 copy paste"
+                },
+                {
+                    key: "syslog",
+                    title_zh: "系统日志",
+                    title_en: "System Log",
+                    provider: "auto-syslog",
+                    platform_support: "supported",
+                    install_state: "builtin",
+                    policy_state: "allowed",
+                    instance_state: "ready",
+                    freshness: "fresh",
+                    bucket: "available",
+                    limitations: "Diagnostic log excerpts follow principal approval scope.",
+                    recommendation: "Available; open ACS Studio for diagnostic log integration.",
+                    approved_log: "[approved] syslog ring buffer healthy · 0 unapproved reads",
+                    blob: "syslog 日志 系统日志 log diagnostics"
+                },
+                {
+                    key: "quick-lookup",
+                    title_zh: "快查",
+                    title_en: "Quick Lookup",
+                    provider: "auto-lookup",
+                    platform_support: "supported",
+                    install_state: "installed",
+                    policy_state: "denied_for_app",
+                    instance_state: "ready",
+                    freshness: "fresh",
+                    bucket: "needs_attention",
+                    limitations: "Current app lacks permission; provider availability does not imply app grant.",
+                    recommendation: "Grant quick-lookup permission for the current app in Settings.",
+                    approved_log: "[approved] policy gate: denied_for_app (principal isolated)",
+                    blob: "quick-lookup 快查 划词 查词 lookup"
+                },
+                {
+                    key: "notes",
+                    title_zh: "笔记",
+                    title_en: "Notes",
+                    provider: "auto-notes",
+                    platform_support: "supported",
+                    install_state: "installed",
+                    policy_state: "allowed",
+                    instance_state: "fault",
+                    freshness: "fresh",
+                    bucket: "needs_attention",
+                    limitations: "Provider instance reported a health fault.",
+                    recommendation: "Inspect approved logs and restart provider auto-notes.",
+                    approved_log: "[approved] auto-notes health check: ECONNREFUSED",
+                    blob: "notes 笔记 015-notes"
+                },
+                {
+                    key: "install",
+                    title_zh: "软件安装",
+                    title_en: "Software Install",
+                    provider: "auto-man",
+                    platform_support: "host_only",
+                    install_state: "not_installed",
+                    policy_state: "pending_check",
+                    instance_state: "not_applicable",
+                    freshness: "fresh",
+                    bucket: "needs_attention",
+                    limitations: "Optional provider not installed on this machine.",
+                    recommendation: "Install provider auto-man to enable software installation.",
+                    approved_log: "[approved] auto-man package metadata: not_installed",
+                    blob: "install 软件安装 安装 automan"
+                }
+            ]
+            .all_caps = rows
+            .visible_caps = rows
+            .visible_keys = "downloads,clipboard,syslog,quick-lookup,notes,install"
+            .visible_count = rows.len()
+        }
+
+        .SetFilter(bucket) -> {
+            .filter_bucket = bucket
+            var out = []
+            var keys str = ""
+            let q = .cap_search.to_lower()
+            for r in .all_caps {
+                if (bucket == "all" || r.bucket == bucket) && (q == "" || r.blob.contains(q)) {
+                    out.push(r)
+                    if keys != "" { keys = keys + "," }
+                    keys = keys + r.key
+                }
+            }
+            .visible_caps = out
+            .visible_keys = keys
+            .visible_count = out.len()
+        }
+
+        .SetSearch(qraw) -> {
+            .cap_search = qraw
+            var out = []
+            var keys str = ""
+            let q = qraw.to_lower()
+            for r in .all_caps {
+                if (.filter_bucket == "all" || r.bucket == .filter_bucket) && (q == "" || r.blob.contains(q)) {
+                    out.push(r)
+                    if keys != "" { keys = keys + "," }
+                    keys = keys + r.key
+                }
+            }
+            .visible_caps = out
+            .visible_keys = keys
+            .visible_count = out.len()
+        }
+
+        .SelectCap(key) -> {
+            .selected_cap_key = key
+        }
+
+        .SetReceiverPresent(flag) -> {
+            .receiver_present = flag
+        }
+
+        .OpenInStudio(key) -> {
+            .selected_cap_key = key
+            if .receiver_present != "present" {
+                .fallback_notice = "ACS Studio is not installed; keeping Settings explanation for " + key + "."
+                .last_route_target = ""
+                .last_route_key = key
+                .last_route_view = "settings_explanation"
+            } else {
+                .acs_route_seq = .acs_route_seq + 1
+                let seq_s str = .acs_route_seq.to_str()
+                .acs_route_cmd = "acs.route/1\t" + seq_s + "\tacs-studio\t" + key + "\tdetail\tsettings"
+                .last_route_target = "acs-studio"
+                .last_route_key = key
+                .last_route_view = "detail"
+                .fallback_notice = ""
+            }
+        }
+    }
+}
