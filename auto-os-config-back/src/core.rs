@@ -156,7 +156,7 @@ fn validate_desktop_config_value(value: &serde_json::Value) -> Result<(), String
         return Ok(());
     };
     let checks: &[(&str, &[&str])] = &[
-        ("dock_position", &["bottom", "top"]),
+        ("dock_position", &["bottom", "top", "left", "right"]),
         ("transparency", &["off", "low", "high"]),
         ("theme_family", &["", "Auto", "Solarized"]),
         ("theme_mode", &["", "light", "dark", "system"]),

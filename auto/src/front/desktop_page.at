@@ -126,6 +126,28 @@ widget DesktopPage {
                                         style: "h-7 px-3 text-xs text-muted-foreground rounded-md border-0"
                                     }
                                 }
+                                if .store.cfg_dock_position == "left" {
+                                    button "左侧" {
+                                        style: "h-7 px-3 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0"
+                                        onclick: .Noop
+                                    }
+                                } else {
+                                    button "左侧" {
+                                        onclick: .PickPosition("left")
+                                        style: "h-7 px-3 text-xs text-muted-foreground rounded-md border-0"
+                                    }
+                                }
+                                if .store.cfg_dock_position == "right" {
+                                    button "右侧" {
+                                        style: "h-7 px-3 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0"
+                                        onclick: .Noop
+                                    }
+                                } else {
+                                    button "右侧" {
+                                        onclick: .PickPosition("right")
+                                        style: "h-7 px-3 text-xs text-muted-foreground rounded-md border-0"
+                                    }
+                                }
                             }
                         }
                         col (style: "flex flex-col gap-[10px] p-4 bg-card rounded-xl border border-border mb-[16px]") {

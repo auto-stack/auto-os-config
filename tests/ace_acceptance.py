@@ -328,7 +328,7 @@ class OsConfigAceAcceptanceTests(unittest.TestCase):
 
         # Direct HTTP 400 validation checks before Session 2
         cls.bad_put_results = [
-            http_put_json(f"{base}/api/config/desktop", {"value": {"dock_position": "left"}}),
+            http_put_json(f"{base}/api/config/desktop", {"value": {"dock_position": "diagonal"}}),
             http_put_json(f"{base}/api/config/desktop", {"value": {"transparency": "ultra"}}),
             http_put_json(f"{base}/api/config/desktop", {"value": {"theme_family": "BogusFamily"}}),
             http_put_json(f"{base}/api/config/desktop", {"value": {"theme_mode": "sepia"}}),

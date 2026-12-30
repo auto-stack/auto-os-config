@@ -703,7 +703,7 @@ def run_backend_only(root: pathlib.Path) -> dict[str, Any]:
         before_bad = cfg_override.read_bytes()
         bad_statuses = []
         for bad_val in (
-            {"dock_position": "left"},
+            {"dock_position": "diagonal"},
             {"transparency": "ultra"},
             {"theme_family": "BogusFamily"},
             {"theme_mode": "sepia"},
@@ -1413,7 +1413,7 @@ def run_http_400_check(daemon_port: int, cfg_file: pathlib.Path) -> list[int]:
     before = cfg_file.read_bytes()
     statuses = []
     for bad in (
-        {"dock_position": "left"},
+        {"dock_position": "diagonal"},
         {"transparency": "ultra"},
         {"theme_family": "BogusFamily"},
         {"theme_mode": "sepia"},

@@ -168,6 +168,18 @@ function SaveWallpapersDir(): void {
                 <template v-else>
                   <button class="h-7 px-3 text-xs text-muted-foreground rounded-md border-0" @click="PickPosition('top')">顶部</button>
                 </template>
+                <template v-if="store.cfg_dock_position == 'left'">
+                  <button class="h-7 px-3 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0">左侧</button>
+                </template>
+                <template v-else>
+                  <button class="h-7 px-3 text-xs text-muted-foreground rounded-md border-0" @click="PickPosition('left')">左侧</button>
+                </template>
+                <template v-if="store.cfg_dock_position == 'right'">
+                  <button class="h-7 px-3 text-xs font-medium bg-primary text-primary-foreground rounded-md border-0">右侧</button>
+                </template>
+                <template v-else>
+                  <button class="h-7 px-3 text-xs text-muted-foreground rounded-md border-0" @click="PickPosition('right')">右侧</button>
+                </template>
               </div>
             </div>
             <div class="flex flex-col gap-[10px] p-4 bg-card rounded-xl border border-border mb-[16px]">
